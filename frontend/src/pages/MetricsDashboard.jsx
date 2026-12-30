@@ -244,7 +244,7 @@ export default function MetricsDashboard({ user, setUser }) {
                 background: 'var(--accent-dim)', border: '1px solid rgba(232,197,71,0.3)',
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--accent)',
-              }}>{user?.username?.[0]?.toUpperCase()}</div>
+              }}>{user?.avatar ? <img src={user.avatar} alt="" style={{ width:'100%',height:'100%',borderRadius:'50%',objectFit:'cover',display:'block' }} /> : user?.username?.[0]?.toUpperCase()}</div>
               <span style={{ fontSize: 13, color: 'var(--text-primary)', fontWeight: 500,
                 flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
               }}>{user?.username}</span>

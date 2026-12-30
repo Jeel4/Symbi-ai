@@ -40,6 +40,32 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
+def _add_missing_columns(db) -> None:
+    """
+    db.create_all() creates missing tables but never changes an existing
+    one, and this project has no migration files. So a column added to a
+    model after the table already exists has to be added here, or every
+    query on that table fails. Each entry is safe to run on every start.
+    """
+    from sqlalchemy import inspect, text
+
+    wanted = [
+        # (table, column, SQL type)
+        ('users', 'avatar_url', 'TEXT'),
+    ]
+    for table, column, sql_type in wanted:
+        existing = {c['name'] for c in inspect(db.engine).get_columns(table)}
+        if column in existing:
+            continue
+        try:
+            db.session.execute(text(f'ALTER TABLE {table} ADD COLUMN {column} {sql_type}'))
+            db.session.commit()
+            logger.info(f"Added column {table}.{column}")
+        except Exception:
+            # Another worker added it at the same moment; nothing left to do.
+            db.session.rollback()
+
+
 def create_app() -> Flask:
     """
     Application factory — creates and configures the Flask app.
@@ -131,6 +157,7 @@ def create_app() -> Flask:
     # ── Create tables on first run ────────────────────────────────────────────
     with app.app_context():
         db.create_all()
+        _add_missing_columns(db)
         logger.info("Database tables ready")
 
     return app
