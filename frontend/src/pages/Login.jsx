@@ -64,7 +64,7 @@ export default function Login({ setUser }) {
     try {
       const res = await axios.post(`${API_URL}/login`, { email, password });
       if (res.data.success) {
-        setUser({ username: res.data.username, token: res.data.token });
+        setUser({ username: res.data.username, token: res.data.token, avatar: res.data.avatar_url || null });
         navigate('/hint');
       }
     } catch (err) {

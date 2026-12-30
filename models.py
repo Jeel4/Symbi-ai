@@ -11,11 +11,16 @@ class User(db.Model):
     created_at = db.Column(db.Float, nullable=False,
                            default=lambda: datetime.now(timezone.utc).timestamp())
     bio        = db.Column(db.String(300), nullable=True)
+    # Profile picture, stored as a small "data:image/...;base64," string.
+    # The frontend shrinks pictures to 128x128 before sending, so this stays
+    # around 10 KB and needs no separate file storage.
+    avatar_url = db.Column(db.Text, nullable=True)
     hints        = db.relationship('Hint',       back_populates='user', cascade='all, delete-orphan')
     sessions     = db.relationship('Session',    back_populates='user', cascade='all, delete-orphan')
     hint_ratings = db.relationship('HintRating', back_populates='user', cascade='all, delete-orphan')
     def to_dict(self):
-        return {'username': self.username, 'email': self.email, 'bio': self.bio, 'created_at': self.created_at}
+        return {'username': self.username, 'email': self.email, 'bio': self.bio,
+                'avatar_url': self.avatar_url, 'created_at': self.created_at}
 
 class Hint(db.Model):
     __tablename__ = 'hints'

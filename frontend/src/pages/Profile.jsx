@@ -4,12 +4,33 @@
 // Shows: avatar initial, username, email, bio, join date, total stats
 // Actions: edit bio, change password
 // Same sidebar layout as HintGenerator and MetricsDashboard
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Logo from '../components/Logo';
 import '../design-system.css';
 
 const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000';
+
+// Shrinks a chosen image to a 128x128 square (cropped from the centre) and
+// returns it as a small JPEG data URL, so it can be stored with the profile.
+function resizeImage(file, size = 128) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const side   = Math.min(img.width, img.height);
+      const canvas = document.createElement('canvas');
+      canvas.width = size; canvas.height = size;
+      canvas.getContext('2d').drawImage(
+        img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size
+      );
+      URL.revokeObjectURL(url);
+      resolve(canvas.toDataURL('image/jpeg', 0.85));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('unreadable image')); };
+    img.src = url;
+  });
+}
 
 function Spinner() {
   return <span style={{ display:'inline-block',width:14,height:14,border:'2px solid rgba(255,255,255,0.2)',borderTopColor:'var(--accent)',borderRadius:'50%',animation:'spin 0.7s linear infinite' }} />;
@@ -27,6 +48,8 @@ export default function Profile({ user, setUser }) {
   const [confirmPw,    setConfirmPw]    = useState('');
   const [pwLoading,    setPwLoading]    = useState(false);
   const [msg,          setMsg]          = useState({ text:'', type:'' });
+  const [savingAvatar, setSavingAvatar] = useState(false);
+  const fileInputRef = useRef(null);
   // Delete account: 0 = idle, 1 = first confirmation, 2 = "are you sure?"
   const [deleteStep,   setDeleteStep]   = useState(0);
   const [deleting,     setDeleting]     = useState(false);
@@ -66,6 +89,46 @@ export default function Profile({ user, setUser }) {
         setMsg({ text: 'Bio updated!', type: 'success' });
       }
     } finally { setSavingBio(false); }
+  };
+
+  // Saves a new picture (a data URL) or removes it (null).
+  const saveAvatar = async (avatar) => {
+    setSavingAvatar(true);
+    setMsg({ text: '', type: '' });
+    try {
+      const res  = await fetch(`${API_URL}/api/profile`, {
+        method: 'PATCH', headers,
+        body: JSON.stringify({ avatar_url: avatar }),
+      });
+      if (res.status === 401) { setUser(null); navigate('/'); return; }
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setProfile(p => ({ ...p, avatar_url: avatar }));
+        setUser({ ...user, avatar });   // so the sidebars show it too
+        setMsg({ text: avatar ? 'Profile picture updated!' : 'Profile picture removed.', type: 'success' });
+      } else {
+        setMsg({ text: data.error || 'Could not save the picture.', type: 'error' });
+      }
+    } catch (e) {
+      setMsg({ text: 'Could not save the picture.', type: 'error' });
+    } finally { setSavingAvatar(false); }
+  };
+
+  const onPickAvatar = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';   // allow picking the same file again
+    if (!file) return;
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+      setMsg({ text: 'Choose a PNG, JPEG or WebP image.', type: 'error' }); return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setMsg({ text: 'That image is too large. Choose one under 10 MB.', type: 'error' }); return;
+    }
+    try {
+      await saveAvatar(await resizeImage(file));
+    } catch (err) {
+      setMsg({ text: 'That file could not be read as an image.', type: 'error' });
+    }
   };
 
   const changePassword = async (e) => {
@@ -189,7 +252,7 @@ export default function Profile({ user, setUser }) {
           <div style={{ padding:'12px 10px',borderTop:'1px solid var(--border-subtle)' }}>
             <div style={{ display:'flex',alignItems:'center',gap:9,padding:'8px 10px',borderRadius:'var(--radius-md)',background:'var(--bg-elevated)',marginBottom:8 }}>
               <div style={{ width:26,height:26,borderRadius:'50%',background:'var(--accent-dim)',border:'1px solid rgba(232,197,71,0.3)',display:'flex',alignItems:'center',justifyContent:'center',fontFamily:'var(--font-mono)',fontSize:11,color:'var(--accent)' }}>
-                {user?.username?.[0]?.toUpperCase()}
+                {user?.avatar ? <img src={user.avatar} alt="" style={{ width:'100%',height:'100%',borderRadius:'50%',objectFit:'cover',display:'block' }} /> : user?.username?.[0]?.toUpperCase()}
               </div>
               <span style={{ fontSize:13,color:'var(--text-primary)',fontWeight:500,flex:1,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap' }}>{user?.username}</span>
             </div>
@@ -217,7 +280,22 @@ export default function Profile({ user, setUser }) {
             <>
               {/* Identity card */}
               <div className="section-card">
-                <div className="avatar-circle">{profile.username?.[0]?.toUpperCase()}</div>
+                <div className="avatar-circle">
+                  {profile.avatar_url ? <img src={profile.avatar_url} alt="" style={{ width:'100%',height:'100%',borderRadius:'50%',objectFit:'cover',display:'block' }} /> : profile.username?.[0]?.toUpperCase()}
+                </div>
+                <input ref={fileInputRef} type="file" accept="image/png,image/jpeg,image/webp"
+                  style={{ display:'none' }} onChange={onPickAvatar} />
+                <div className="inline-actions" style={{ marginTop:0,marginBottom:16 }}>
+                  <button className="s-btn-ghost" disabled={savingAvatar}
+                    onClick={() => fileInputRef.current?.click()}>
+                    {savingAvatar ? <Spinner /> : profile.avatar_url ? 'Change picture' : 'Upload picture'}
+                  </button>
+                  {profile.avatar_url && (
+                    <button className="s-btn-ghost" disabled={savingAvatar} onClick={() => saveAvatar(null)}>
+                      Remove
+                    </button>
+                  )}
+                </div>
                 <p className="profile-name">{profile.username}</p>
                 <p className="profile-email">{profile.email}</p>
                 <p className="profile-join">Member since {joinDate}</p>

@@ -129,6 +129,7 @@ def login():
             'success': True,
             'token': token,
             'username': user.username,
+            'avatar_url': user.avatar_url,
         })
 
     logger.warning(f"Failed login from {ip}")
