@@ -24,7 +24,7 @@
 // is used by many real apps (GitHub, Linear etc).
 // Mention this trade-off in interviews — it shows security awareness.
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import Login            from './pages/Login';
 import SignUp           from './pages/SignUp';
@@ -58,6 +58,9 @@ export default function App() {
   const [directAnswer,     setDirectAnswer]     = useState(null);
   const [directHintId,     setDirectHintId]     = useState(null);
   const [directRating,     setDirectRating]     = useState(null);
+  // Session id for the current question. Kept here, next to the hints, so
+  // both survive navigation together — the server counts hints per session.
+  const sessionIdRef = useRef(null);
 
   // ── Persist user to localStorage whenever it changes ──────────────────────
   // This useEffect runs every time `user` changes.
@@ -78,10 +81,11 @@ export default function App() {
       setQuestion(''); setCode(''); setHints([]);
       setShowDirectOption(false); setDirectAnswer(null);
       setDirectHintId(null); setDirectRating(null);
+      sessionIdRef.current = null;
     }
   };
 
-  const conversation    = { question, code, hints, showDirectOption, directAnswer, directHintId, directRating };
+  const conversation    = { question, code, hints, showDirectOption, directAnswer, directHintId, directRating, sessionIdRef };
   const setConversation = { setQuestion, setCode, setHints, setShowDirectOption, setDirectAnswer, setDirectHintId, setDirectRating };
 
   return (
