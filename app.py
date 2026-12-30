@@ -52,14 +52,31 @@ def create_app() -> Flask:
     # In development: SQLite file (simple, no setup)
     # In production: set DATABASE_URL env var to PostgreSQL URI
     # e.g. postgresql://user:pass@host:5432/dbname
-    db_url = os.environ.get('DATABASE_URL', 'sqlite:///symbi.db')
+    db_url = os.environ.get('DATABASE_URL') or 'sqlite:///symbi.db'
 
-    # Render's PostgreSQL gives URLs starting with "postgres://" but
-    # SQLAlchemy requires "postgresql://". This fixes that automatically.
-    if db_url.startswith('postgres://'):
-        db_url = db_url.replace('postgres://', 'postgresql://', 1)
+    # On Render the local disk is wiped on every deploy, restart and sleep,
+    # so the SQLite fallback would silently lose all data there. Refuse to
+    # start instead. (Render sets the RENDER variable on its services.)
+    if os.environ.get('RENDER') and not os.environ.get('DATABASE_URL'):
+        raise RuntimeError(
+            "DATABASE_URL is not set. Set it to a PostgreSQL address in the "
+            "Render dashboard; the SQLite fallback loses all data on Render."
+        )
+
+    # Hosted PostgreSQL providers give URLs starting with "postgres://" or
+    # "postgresql://". Name the psycopg2 driver explicitly: it is the one in
+    # requirements.txt, and newer SQLAlchemy versions otherwise default to
+    # the "psycopg" (v3) driver, which is not installed, and crash on startup.
+    for prefix in ('postgres://', 'postgresql://'):
+        if db_url.startswith(prefix):
+            db_url = 'postgresql+psycopg2://' + db_url[len(prefix):]
+            break
 
     app.config['SQLALCHEMY_DATABASE_URI']        = db_url
+    # Test each pooled connection before use. Hosted databases close idle
+    # connections (and may pause when unused); without this, the first
+    # request after a quiet period fails on a dead connection.
+    app.config['SQLALCHEMY_ENGINE_OPTIONS']      = {'pool_pre_ping': True}
     app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False  # saves memory
     app.config['SECRET_KEY']                     = os.environ.get('JWT_SECRET_KEY', 'dev')
 
