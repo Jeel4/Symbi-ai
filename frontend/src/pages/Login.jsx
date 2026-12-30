@@ -120,7 +120,7 @@ export default function Login({ setUser }) {
               A Socratic AI tutor that guides you to solutions through progressive hints — not answers.
             </p>
             <div style={{ display:'flex',flexDirection:'column',gap:12,marginTop:32 }}>
-              {['Progressive 3-hint system','LLaMA 3.3 70B via Groq','Tracks your learning patterns','JWT-secured, privacy-first'].map(f => (
+              {['Progressive 3-hint system','GPT-OSS 120B via Groq','Tracks your learning patterns','JWT-secured, privacy-first'].map(f => (
                 <div key={f} className="brand-feature"><div className="brand-feature-dot" />{f}</div>
               ))}
             </div>
