@@ -3,6 +3,7 @@
 # Shared across all blueprints
 # =============================================================================
 import os
+import secrets
 import jwt
 from functools import wraps
 from datetime import datetime, timezone, timedelta
@@ -12,7 +13,21 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-JWT_SECRET_KEY = os.environ.get("JWT_SECRET_KEY", "fallback_dev_secret")
+JWT_SECRET_KEY = os.environ.get("JWT_SECRET_KEY")
+
+if not JWT_SECRET_KEY:
+    # A secret that is written in the source code lets anyone forge a login
+    # token for any user, so there is no built-in fallback value.
+    if os.environ.get("RENDER"):
+        # Deployed on Render (it sets RENDER on its services): refuse to start.
+        raise RuntimeError(
+            "JWT_SECRET_KEY is not set. Set it in the Render dashboard to a "
+            "long random string."
+        )
+    # Local development: use a random secret for this run only. Logins stop
+    # working when the server restarts; set JWT_SECRET_KEY in .env to keep them.
+    JWT_SECRET_KEY = secrets.token_hex(32)
+    logger.warning("JWT_SECRET_KEY is not set; using a temporary random secret for this run.")
 
 
 def hash_password(plain: str) -> str:
