@@ -211,4 +211,4 @@ should_continue() — conditional edge
 
 ## License
 
-MIT — Built by [Jeel Patel](https://github.com/Jeel4) · SIT Pune, 2026
+MIT — Built by [Jeel Patel](https://github.com/Jeel4) and [Ishan Sinha](https://github.com/ishan-sinha-dev) · SIT Pune, 2026

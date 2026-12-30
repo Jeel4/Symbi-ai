@@ -7,6 +7,8 @@
 // =============================================================================
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import Logo from '../components/Logo';
 import '../design-system.css';
 
@@ -69,6 +71,17 @@ function RatingRow({ hintId, currentRating, onRate }) {
   );
 }
 
+// The AI writes Markdown (bold, lists, code blocks, tables). Render it
+// instead of showing the raw symbols. react-markdown does not render raw
+// HTML, so AI output cannot inject markup into the page.
+function HintText({ text }) {
+  return (
+    <div className="hint-body hint-md">
+      <ReactMarkdown remarkPlugins={[remarkGfm]}>{text}</ReactMarkdown>
+    </div>
+  );
+}
+
 function HintCard({ hint, index, onRate }) {
   return (
     <div className="hint-card-outer animate-fadeUp" style={{ animationDelay: `${index * 0.05}s` }}>
@@ -76,7 +89,7 @@ function HintCard({ hint, index, onRate }) {
         <HintBadge n={index + 1} />
         <div style={{ flex: 1, height: 1, background: 'var(--border-subtle)' }} />
       </div>
-      <p className="hint-body">{hint.text}</p>
+      <HintText text={hint.text} />
       <RatingRow hintId={hint.hint_id} currentRating={hint.rating}
         onRate={(id, r) => onRate(id, r, false)} />
     </div>
@@ -90,7 +103,7 @@ function AnswerCard({ text, hintId, rating, onRate }) {
         <HintBadge isAnswer />
         <div style={{ flex: 1, height: 1, background: 'rgba(61,214,140,0.15)' }} />
       </div>
-      <p className="hint-body">{text}</p>
+      <HintText text={text} />
       <RatingRow hintId={hintId} currentRating={rating}
         onRate={(id, r) => onRate(id, r, true)} />
     </div>
@@ -243,7 +256,22 @@ export default function HintGenerator({ user, setUser, conversation, setConversa
         .hint-card-outer { background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 20px 22px; margin-bottom: 12px; transition: border-color var(--transition-base); }
         .hint-card-outer:hover { border-color: var(--border-default); }
         .answer-card-outer { background: var(--bg-surface); border: 1px solid rgba(61,214,140,0.15); border-radius: var(--radius-lg); padding: 20px 22px; margin-bottom: 12px; }
-        .hint-body { font-size: 14px; line-height: 1.75; color: var(--text-secondary); white-space: pre-wrap; word-break: break-word; }
+        .hint-body { font-size: 14px; line-height: 1.75; color: var(--text-secondary); word-break: break-word; }
+        .hint-md > :first-child { margin-top: 0; }
+        .hint-md > :last-child { margin-bottom: 0; }
+        .hint-md p { margin: 0 0 10px; }
+        .hint-md h1, .hint-md h2, .hint-md h3, .hint-md h4 { font-size: 14px; font-weight: 600; color: var(--text-primary); margin: 16px 0 8px; }
+        .hint-md strong { color: var(--text-primary); font-weight: 600; }
+        .hint-md ul, .hint-md ol { margin: 0 0 10px; padding-left: 22px; }
+        .hint-md li { margin-bottom: 4px; }
+        .hint-md code { font-family: var(--font-mono); font-size: 12.5px; background: var(--bg-elevated); border: 1px solid var(--border-subtle); border-radius: 4px; padding: 1px 5px; }
+        .hint-md pre { background: var(--bg-elevated); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 12px 14px; margin: 0 0 10px; overflow-x: auto; }
+        .hint-md pre code { background: transparent; border: none; padding: 0; font-size: 12.5px; line-height: 1.65; white-space: pre; }
+        .hint-md table { display: block; overflow-x: auto; border-collapse: collapse; margin: 0 0 10px; font-size: 13px; }
+        .hint-md th, .hint-md td { border: 1px solid var(--border-default); padding: 6px 10px; text-align: left; vertical-align: top; }
+        .hint-md th { color: var(--text-primary); font-weight: 600; background: var(--bg-elevated); }
+        .hint-md blockquote { margin: 0 0 10px; padding-left: 12px; border-left: 2px solid var(--border-strong); }
+        .hint-md a { color: var(--accent); }
         .thinking-card { background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: 18px 22px; margin-bottom: 12px; display: flex; align-items: center; gap: 12px; }
         .thinking-label { font-size: 13px; color: var(--text-tertiary); }
         .direct-btn-row { display: flex; justify-content: center; padding: 8px 0 4px; margin-bottom: 12px; }
