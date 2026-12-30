@@ -317,7 +317,7 @@ export default function HintGenerator({ user, setUser, conversation, setConversa
           </nav>
           <div className="sidebar-bottom">
             <div className="user-row">
-              <div className="user-avatar">{user?.username?.[0]?.toUpperCase()}</div>
+              <div className="user-avatar">{user?.avatar ? <img src={user.avatar} alt="" style={{ width:'100%',height:'100%',borderRadius:'50%',objectFit:'cover',display:'block' }} /> : user?.username?.[0]?.toUpperCase()}</div>
               <span className="user-name">{user?.username}</span>
             </div>
             <button className="s-btn-danger" style={{ width: '100%', justifyContent: 'center' }}

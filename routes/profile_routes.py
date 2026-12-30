@@ -1,6 +1,7 @@
 # =============================================================================
 # routes/profile_routes.py — Blueprint for /api/profile
 # =============================================================================
+import re
 import logging
 from flask import Blueprint, request, jsonify
 from models import db, User, Hint, Session
@@ -9,6 +10,11 @@ from rate_limiter import check_rate_limit, get_client_ip, LOGIN_LIMIT, LOGIN_WIN
 
 logger = logging.getLogger(__name__)
 profile_bp = Blueprint('profile', __name__, url_prefix='/api')
+
+# A profile picture is sent as a data URL holding a small PNG, JPEG or WebP.
+# SVG is deliberately not allowed, because an SVG file can contain scripts.
+AVATAR_PATTERN   = re.compile(r'^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$')
+AVATAR_MAX_CHARS = 100_000   # about 75 KB of image; the frontend sends ~10 KB
 
 
 @profile_bp.route('/profile', methods=['GET'])
@@ -38,17 +44,29 @@ def get_profile():
 @require_auth
 def update_profile():
     """
-    Updates bio and/or avatar_url.
+    Updates bio and/or the profile picture (avatar_url).
     PATCH means partial update — only fields sent get changed.
+    Send avatar_url as null or "" to remove the picture.
     """
     username = request.current_user
     user     = User.query.filter_by(username=username).first()
     data     = request.json or {}
 
+    if not user:
+        return jsonify({'error': 'User not found'}), 404
+
     if 'bio' in data:
         user.bio = str(data['bio'])[:300]
     if 'avatar_url' in data:
-        user.avatar_url = str(data['avatar_url'])[:500]
+        avatar = data['avatar_url']
+        if avatar in (None, ''):
+            user.avatar_url = None
+        elif not isinstance(avatar, str) or len(avatar) > AVATAR_MAX_CHARS:
+            return jsonify({'error': 'Picture is too large'}), 400
+        elif not AVATAR_PATTERN.match(avatar):
+            return jsonify({'error': 'Picture must be a PNG, JPEG or WebP image'}), 400
+        else:
+            user.avatar_url = avatar
 
     db.session.commit()
     return jsonify({'success': True, 'message': 'Profile updated'})
