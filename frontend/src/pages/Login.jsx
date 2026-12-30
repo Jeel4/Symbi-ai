@@ -1,7 +1,7 @@
 // Login.jsx — with rate-limit countdown timer
 // All design CSS is identical. Only change: handles retry_after from backend.
 import React, { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import axios from 'axios';
 import Logo from '../components/Logo';
 import '../design-system.css';
@@ -13,7 +13,11 @@ function Spinner() {
 }
 
 export default function Login({ setUser }) {
-  const [email,     setEmail]     = useState('');
+  // Other pages can send the user here with a message to show, and an email
+  // to fill in (for example, right after creating an account).
+  const location = useLocation();
+  const notice   = location.state?.notice || '';
+  const [email,     setEmail]     = useState(location.state?.email || '');
   const [password,  setPassword]  = useState('');
   const [loading,   setLoading]   = useState(false);
   const [error,     setError]     = useState('');
@@ -127,6 +131,12 @@ export default function Login({ setUser }) {
             {isBlocked && (
               <div className="countdown-badge">
                 Wait {countdown}s before trying again
+              </div>
+            )}
+
+            {notice && !error && (
+              <div style={{ background:'var(--success-dim)',border:'1px solid rgba(61,214,140,0.2)',borderRadius:'var(--radius-md)',padding:'10px 14px',fontSize:13,color:'var(--success)',marginBottom:16 }}>
+                {notice}
               </div>
             )}
 

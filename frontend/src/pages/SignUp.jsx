@@ -50,8 +50,9 @@ export default function SignUp({ setUser }) {
     try {
       const res = await axios.post(`${API_URL}/register`, { username, email, password });
       if (res.data.success) {
-        setUser({ username: res.data.username, token: res.data.token });
-        navigate('/hint');
+        // Do not sign the new user in automatically. Send them to the
+        // sign-in page, with their email filled in, to log in themselves.
+        navigate('/', { state: { notice: 'Account created. Sign in to continue.', email } });
       }
     } catch (err) {
       setError(err.response?.data?.error || 'Registration failed. Please try again.');
