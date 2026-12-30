@@ -27,6 +27,11 @@ export default function Profile({ user, setUser }) {
   const [confirmPw,    setConfirmPw]    = useState('');
   const [pwLoading,    setPwLoading]    = useState(false);
   const [msg,          setMsg]          = useState({ text:'', type:'' });
+  // Delete account: 0 = idle, 1 = first confirmation, 2 = "are you sure?"
+  const [deleteStep,   setDeleteStep]   = useState(0);
+  const [deleting,     setDeleting]     = useState(false);
+  const [deletePw,     setDeletePw]     = useState('');
+  const [deleteError,  setDeleteError]  = useState('');
   const navigate = useNavigate();
 
   const headers = { 'Authorization': `Bearer ${user.token}`, 'Content-Type': 'application/json' };
@@ -83,6 +88,40 @@ export default function Profile({ user, setUser }) {
         setMsg({ text: data.error, type: 'error' });
       }
     } finally { setPwLoading(false); }
+  };
+
+  const cancelDelete = () => { setDeleteStep(0); setDeletePw(''); setDeleteError(''); };
+
+  const deleteAccount = async (e) => {
+    e.preventDefault();
+    if (!deletePw) { setDeleteError('Enter your password to confirm.'); return; }
+    setDeleting(true);
+    setDeleteError('');
+    setMsg({ text: '', type: '' });
+    try {
+      const res = await fetch(`${API_URL}/api/profile`, {
+        method: 'DELETE', headers,
+        body: JSON.stringify({ password: deletePw }),
+      });
+      if (res.ok || res.status === 401 || res.status === 404) {
+        // Account is gone (or the login is no longer valid): sign out.
+        // Signing out makes the router redirect to the sign-in page on its
+        // own, which drops any navigation state, so leave the message in
+        // sessionStorage for the sign-in page to pick up.
+        if (res.ok) {
+          sessionStorage.setItem('symbi_notice', 'Your account and all its data were deleted.');
+        }
+        setUser(null);
+        navigate('/');
+        return;
+      }
+      // Wrong password or too many attempts: stay on this step and say why.
+      const data = await res.json().catch(() => ({}));
+      setDeleteError(data.error || 'Could not delete the account. Please try again.');
+      setDeletePw('');
+    } catch (err) {
+      setDeleteError('Could not delete the account. Please try again.');
+    } finally { setDeleting(false); }
   };
 
   const joinDate = profile?.created_at
@@ -265,6 +304,63 @@ export default function Profile({ user, setUser }) {
                       <button type="button" className="s-btn-ghost"
                         onClick={() => { setPwSection(false); setCurrentPw(''); setNewPw(''); setConfirmPw(''); }}>
                         Cancel
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+
+              {/* Delete account card: two confirmations before anything is deleted */}
+              <div className="section-card" style={{ borderColor:'rgba(248,113,113,0.2)' }}>
+                <p className="section-title" style={{ color:'var(--error)' }}>Delete account</p>
+                {deleteStep === 0 && (
+                  <>
+                    <p className="bio-text" style={{ marginBottom:12 }}>
+                      Permanently delete your account and everything in it.
+                    </p>
+                    <button className="s-btn-danger" onClick={() => setDeleteStep(1)}>
+                      Delete account
+                    </button>
+                  </>
+                )}
+                {deleteStep === 1 && (
+                  <>
+                    <p className="bio-text" style={{ marginBottom:12 }}>
+                      This deletes your profile, your {profile.total_hints ?? 0} hints,
+                      your {profile.total_sessions ?? 0} sessions and all your ratings.
+                      Do you want to delete your account?
+                    </p>
+                    <div className="inline-actions">
+                      <button className="s-btn-danger" onClick={() => setDeleteStep(2)}>
+                        Delete my account
+                      </button>
+                      <button className="s-btn-ghost" onClick={cancelDelete}>
+                        Cancel
+                      </button>
+                    </div>
+                  </>
+                )}
+                {deleteStep === 2 && (
+                  <form onSubmit={deleteAccount}>
+                    <p className="bio-text" style={{ marginBottom:12,color:'var(--error)' }}>
+                      Are you sure? This cannot be undone. Enter your password to confirm.
+                    </p>
+                    <div className="pw-field">
+                      <label className="pw-label">Password</label>
+                      <input className="s-input" type="password" value={deletePw}
+                        onChange={e => { setDeletePw(e.target.value); setDeleteError(''); }}
+                        placeholder="••••••••" autoComplete="current-password" autoFocus
+                        style={{ borderColor: deleteError ? 'var(--error)' : undefined }} />
+                    </div>
+                    {deleteError && (
+                      <p style={{ fontSize:12,color:'var(--error)',marginBottom:10 }}>{deleteError}</p>
+                    )}
+                    <div className="inline-actions">
+                      <button type="submit" className="s-btn-danger" disabled={deleting || !deletePw}>
+                        {deleting ? <Spinner /> : 'Yes, delete everything'}
+                      </button>
+                      <button type="button" className="s-btn-ghost" onClick={cancelDelete} disabled={deleting}>
+                        No, keep my account
                       </button>
                     </div>
                   </form>
