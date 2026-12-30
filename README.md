@@ -4,12 +4,13 @@
 
 **A Socratic AI tutor that teaches through progressive hints, not instant answers.**
 
-[![Python](https://img.shields.io/badge/Python-3.13+-3776AB?style=flat&logo=python&logoColor=white)](https://python.org)
+[![Python](https://img.shields.io/badge/Python-3.14-3776AB?style=flat&logo=python&logoColor=white)](https://python.org)
 [![React](https://img.shields.io/badge/React-18-61DAFB?style=flat&logo=react&logoColor=black)](https://reactjs.org)
 [![Flask](https://img.shields.io/badge/Flask-3.x-000000?style=flat&logo=flask)](https://flask.palletsprojects.com)
 [![LangChain](https://img.shields.io/badge/LangChain-LCEL-1C3C3C?style=flat)](https://langchain.com)
-[![LangGraph](https://img.shields.io/badge/LangGraph-State_Machine-1C3C3C?style=flat)](https://langchain-ai.github.io/langgraph)
-[![Groq](https://img.shields.io/badge/Groq-LLaMA_3.3_70B-F55036?style=flat)](https://groq.com)
+[![LangGraph](https://img.shields.io/badge/LangGraph-State_Graph-1C3C3C?style=flat)](https://langchain-ai.github.io/langgraph)
+[![Groq](https://img.shields.io/badge/Groq-gpt--oss--120b-F55036?style=flat)](https://groq.com)
+[![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL_%28Neon%29-4169E1?style=flat&logo=postgresql&logoColor=white)](https://neon.tech)
 [![Deployed on Vercel](https://img.shields.io/badge/Frontend-Vercel-000000?style=flat&logo=vercel)](https://vercel.com)
 [![Deployed on Render](https://img.shields.io/badge/Backend-Render-46E3B7?style=flat)](https://render.com)
 
@@ -23,11 +24,11 @@
 
 Most AI tools give you the answer immediately. Symbi.ai doesn't.
 
-Inspired by the **Socratic method**, it delivers **three calibrated, progressive hints** before revealing a direct answer. Each hint goes one layer deeper - first conceptual, then strategic, then implementation-level. Students who struggle productively retain solutions longer and build stronger problem-solving instincts.
+Inspired by the **Socratic method**, it gives **three progressive hints** before it will reveal a full answer. Each hint goes one layer deeper: first the concept, then the strategy, then the implementation. Each hint is written with the earlier ones in view, so they build on each other instead of repeating.
 
-The system tracks learning patterns, measures hint helpfulness through explicit user ratings, and surfaces analytics in a personal dashboard.
+The app records each session, lets students rate every hint, and shows the results in a personal dashboard.
 
-> **Note:** Backend is hosted on Render free tier. First request after inactivity may take ~30 seconds to wake up. A cron job pings `/health` every 14 minutes to minimize cold starts.
+> **Note:** The backend runs on Render's free tier and sleeps when idle. The first request after a quiet period can take about 30 seconds while it wakes up.
 
 ---
 
@@ -35,49 +36,44 @@ The system tracks learning patterns, measures hint helpfulness through explicit 
 
 | Feature | Details |
 |---|---|
-| **Progressive hints** | 3-level Socratic hint system (conceptual → strategic → implementation) |
-| **LangGraph state machine** | Progressive hint flow modelled as a typed state graph with nodes and conditional edges |
-| **LangChain LCEL** | Prompt composition via `prompt \| llm \| parser` pipeline |
-| **LLaMA 3.3 70B** | Primary model via Groq API (~400–800ms avg response time) |
-| **Automatic fallback** | LLaMA 3.1 8B fallback with exponential backoff (3 retries) |
-| **JWT authentication** | Stateless auth, 24-hour token expiry, 176-bit secret entropy |
-| **bcrypt passwords** | Cost-factor 12 — 400,000× harder to crack than SHA-256 |
-| **localStorage persistence** | Auth state survives page refresh — no surprise logouts |
-| **Rate limiting** | 10 hints/min per IP; 10 login attempts/15 min (sliding window algorithm) |
-| **Rate limit countdown** | Frontend shows live countdown timer when rate limited |
-| **AI evaluation metrics** | Helpfulness rate, avg hints/session, direct-answer rate, AI latency |
-| **User ratings** | Thumbs up/down on every hint feeds real-time analytics dashboard |
-| **Session tracking** | Full session lifecycle stored across 4 relational tables |
-| **Profile page** | Edit bio, change password, view personal stats |
-| **Health endpoint** | GET /health returns DB status + uptime for monitoring |
-| **Cron job** | Pings /health every 14 minutes to prevent Render cold starts |
+| **Progressive hints** | Three levels: conceptual → strategic → implementation. Hints 2 and 3 are given the earlier hints, so they build on them |
+| **Three hints, then the answer** | Enforced on the server: the full answer is refused before three hints, and a fourth hint is refused |
+| **Clear next step** | A "Get hint 2 of 3" button under each hint, and a notice when all three are used |
+| **Short, direct replies** | Word limits in each prompt and a token cap per reply (700 for a hint, 1500 for a full answer) |
+| **Formatted replies** | Hints and answers are rendered as Markdown: headings, lists, code blocks and tables |
+| **Model fallback** | If the primary model fails, the request is retried once on a second model. If both fail, nothing is saved and the user sees an error |
+| **Accounts** | Sign up, sign in, change password, and delete the account with two confirmations and a password check |
+| **Profile** | Bio and a profile picture, shrunk to 128×128 in the browser and stored with the account |
+| **Ratings and analytics** | Thumbs up or down on every hint; a dashboard shows helpfulness rate, hints per session, direct-answer rate and response time |
+| **Rate limiting** | Per IP address: 10 hints a minute, 10 password attempts per 15 minutes, 5 sign-ups per 5 minutes, with a countdown in the UI |
+| **Health endpoint** | `GET /health` reports whether the server and database are up |
 
 ---
 
 ## Tech Stack
 
-**Frontend**
-- React 18, React Router v7
-- Custom CSS design system (zero UI framework dependency)
-- DM Mono + DM Sans typography
-- localStorage auth persistence
+**Frontend** (`frontend/`)
+- React 18 (Create React App), React Router v7
+- Custom CSS design system, with no UI framework
+- `react-markdown` + `remark-gfm` for rendering replies
+- Login state kept in `localStorage`
 
-**Backend**
-- Python 3.13, Flask 3.x
-- Flask Blueprints (auth, hints, metrics, profile)
-- SQLAlchemy ORM + Flask-Migrate
-- SQLite (dev) / PostgreSQL-ready (prod)
-- bcrypt (cost=12), PyJWT, python-dotenv
+**Backend** (`backend/`)
+- Python 3.14, Flask 3
+- Flask Blueprints: auth, hints, metrics, profile
+- SQLAlchemy ORM
+- PostgreSQL in production (Neon); SQLite by default for local development
+- bcrypt password hashing (cost factor 12), JWT login tokens (PyJWT)
 
 **AI**
-- LangChain LCEL chains
-- LangGraph typed state machine
-- Groq API — LLaMA 3.3 70B (primary), LLaMA 3.1 8B (fallback)
+- LangChain LCEL chain: `prompt | model | parser`
+- LangGraph state graph around the chain (currently a single step)
+- Groq API: `openai/gpt-oss-120b` (primary), `qwen/qwen3.8-27b` (fallback)
 
 **Infrastructure**
-- Frontend: Vercel (auto-deploy on push)
-- Backend: Render (Python 3, gunicorn)
-- Uptime: cron-job.org (pings /health every 14 min)
+- Frontend: Vercel, deployed from `main`
+- Backend: Render (gunicorn), deployed from `main`, root directory `backend`
+- Database: Neon PostgreSQL
 
 ---
 
@@ -93,11 +89,11 @@ symbi-ai/
 │   ├── models.py                 # SQLAlchemy ORM models
 │   ├── auth.py                   # JWT helpers + require_auth decorator
 │   ├── rate_limiter.py           # Sliding window rate limiter
-│   ├── requirements.txt
+│   ├── requirements.txt          # Pinned dependency versions
 │   ├── .env.example              # Copy to .env and fill in
-│   ├── migrations/               # Flask-Migrate configuration
+│   ├── migrations/               # Flask-Migrate configuration (no versions yet)
 │   ├── ai/
-│   │   └── chain.py              # LangChain LCEL + LangGraph state machine
+│   │   └── chain.py              # Prompts, LangChain chain, LangGraph graph
 │   └── routes/
 │       ├── auth_routes.py        # /register, /login
 │       ├── hint_routes.py        # /api/get_hint, /api/rate_hint
@@ -105,15 +101,15 @@ symbi-ai/
 │       └── profile_routes.py     # /api/profile
 └── frontend/                     # React app — deployed on Vercel
     └── src/
-        ├── App.jsx               # Root — lifted conversation state + localStorage
+        ├── App.jsx               # Routes, login state, current conversation
         ├── design-system.css     # Design tokens + global styles
         ├── components/
         │   ├── Logo.jsx
         │   └── Sidebar.jsx       # Not currently used by any page
         └── pages/
-            ├── Login.jsx         # Rate limit countdown timer
+            ├── Login.jsx
             ├── SignUp.jsx
-            ├── HintGenerator.jsx # Main chat interface
+            ├── HintGenerator.jsx # Main question and hint interface
             ├── MetricsDashboard.jsx
             └── Profile.jsx       # Picture, bio, password, delete account
 ```
@@ -123,8 +119,8 @@ symbi-ai/
 ## Getting Started
 
 ### Prerequisites
-- Python 3.13+, Node.js 18+
-- Free [Groq API key](https://console.groq.com)
+- Python 3.14 (the version used in production) and Node.js 18 or newer
+- A free [Groq API key](https://console.groq.com/keys)
 
 ### Setup
 
@@ -150,10 +146,44 @@ npm install
 npm start
 ```
 
-Generate a secure JWT secret:
+The backend runs on `http://localhost:5000` and the app opens at `http://localhost:3000`.
+
+Generate a JWT secret:
 ```bash
 python -c "import secrets; print(secrets.token_hex(32))"
 ```
+
+### Environment variables
+
+**Backend** (`backend/.env` locally, the Render dashboard in production)
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `GROQ_API_KEY` | Yes | Key for the Groq API. Without it every hint request fails |
+| `JWT_SECRET_KEY` | Yes on Render | Signs login tokens. Locally, a temporary one is generated if it is missing |
+| `DATABASE_URL` | Yes on Render | PostgreSQL address. Locally, leave it unset to use a SQLite file |
+| `FLASK_DEBUG` | No | `True` enables Flask debug mode with `python app.py` |
+
+On Render the app refuses to start without `JWT_SECRET_KEY` and `DATABASE_URL`. Render's disk is wiped on every deploy and restart, so a SQLite file there would lose all data.
+
+**Frontend**
+
+| Variable | Purpose |
+|---|---|
+| `REACT_APP_API_URL` | Address of the backend. Defaults to `http://localhost:5000`; the production value is in `frontend/.env.production` |
+
+---
+
+## Deployment
+
+- **Vercel** builds the `frontend` folder on every push to `main`.
+- **Render** builds the backend on every push to `main`. The service's **Root Directory** must be `backend`, with build command `pip install -r requirements.txt && flask db upgrade` and start command `gunicorn app:app`.
+- **Neon** hosts the database. Put its connection string in Render as `DATABASE_URL`.
+- The backend only accepts browser requests from the production Vercel address and `http://localhost:3000`. To serve the frontend from another address, add it to the CORS list in `backend/app.py`.
+
+Dependency versions in `backend/requirements.txt` are pinned. To upgrade one, change its version, test locally, then deploy.
+
+There are no migration files. Tables are created at startup, and a column added to a model later is added at startup by `_add_missing_columns` in `backend/app.py`.
 
 ---
 
@@ -161,49 +191,65 @@ python -c "import secrets; print(secrets.token_hex(32))"
 
 | Method | Endpoint | Auth | Description |
 |---|---|---|---|
-| POST | `/register` | None | Create account |
-| POST | `/login` | None | Authenticate → JWT token |
-| POST | `/api/get_hint` | Bearer JWT | Generate progressive hint via LangGraph |
-| POST | `/api/rate_hint` | Bearer JWT | Submit helpfulness rating |
-| GET | `/api/metrics` | Bearer JWT | Fetch personal analytics |
-| PATCH | `/api/profile` | Bearer JWT | Update bio / avatar |
-| POST | `/api/profile/change-password` | Bearer JWT | Change password |
-| GET | `/health` | None | Health check — DB status + uptime |
+| POST | `/register` | None | Create an account |
+| POST | `/login` | None | Sign in; returns a JWT, the username and the profile picture |
+| POST | `/api/get_hint` | Bearer JWT | Next hint for a session, or the full answer once three hints are used |
+| POST | `/api/rate_hint` | Bearer JWT | Rate one of your hints helpful or not |
+| GET | `/api/metrics` | Bearer JWT | Personal analytics |
+| GET | `/api/profile` | Bearer JWT | Profile details and totals |
+| PATCH | `/api/profile` | Bearer JWT | Update the bio or the profile picture |
+| DELETE | `/api/profile` | Bearer JWT | Delete the account and all its data; requires the password |
+| POST | `/api/profile/change-password` | Bearer JWT | Change the password |
+| GET | `/health` | None | Server and database status |
+
+`/api/get_hint` returns 403 if the full answer is requested before three hints, 409 if a fourth hint is requested, 429 when rate limited, and 503 if the AI service fails.
 
 ---
 
 ## Security
 
-| Concern | Solution |
+| Concern | Approach |
 |---|---|
-| Password storage | bcrypt cost=12 (~250ms/hash, 400,000× harder than SHA-256) |
-| Authentication | JWT HS256, 24h expiry, 176-bit entropy, verified via decorator |
-| Brute force | 10 login attempts per 15 min per IP |
-| API abuse | 10 hints per 60s per IP (sliding window rate limiter) |
-| Rate limit UX | Frontend countdown timer shows exact seconds to retry |
-| Secrets | python-dotenv — never committed to version control |
-| Input validation | Length limits + type checks on all endpoints |
-| Auth persistence | localStorage with lazy useState initializer |
+| Password storage | bcrypt with cost factor 12; passwords are never stored or logged in plain text |
+| Login tokens | JWT (HS256) valid for 24 hours, checked on every protected route. No built-in fallback secret |
+| Password guessing | 10 password attempts per 15 minutes per IP address, shared by login and account deletion |
+| API abuse | 10 hints a minute and 5 sign-ups per 5 minutes per IP address |
+| Hint flow | The three-hint rule is enforced on the server, not only in the page |
+| Account deletion | Two confirmations and the account password |
+| Profile pictures | Only small PNG, JPEG or WebP images are accepted; SVG and links are refused |
+| AI output | Rendered as Markdown with raw HTML disabled |
+| Secrets | Read from environment variables; `.env` is ignored by Git |
+| Cross-origin requests | Only the production site and `localhost:3000` are allowed |
+
+### Known limitations
+
+- The rate limiter is in memory. It resets when the server restarts and trusts the `X-Forwarded-For` header.
+- Login tokens are kept in `localStorage`, which scripts on the page can read.
+- A login token stays valid for up to 24 hours after its account is deleted, although requests with it fail.
+- There is no email verification or password reset by email.
+- There are no automated tests yet.
+- Groq's free tier allows a limited number of requests per day for each model.
 
 ---
 
 ## AI Architecture
 
 ```
-User question
+Question, code, session id
       ↓
-LangGraph State Machine (HintState)
+/api/get_hint — works out the hint number from the hints saved for the session
       ↓
-hint_node() — calls LangChain LCEL chain
+LangGraph state graph (HintState) — one node
       ↓
-  prompt | ChatGroq(llama-3.3-70b) | StrOutputParser
+hint_node() — picks the prompt for hint 1, 2, 3 or the full answer,
+              and passes in the earlier hints
       ↓
-should_continue() — conditional edge
+  prompt | ChatGroq(openai/gpt-oss-120b) | StrOutputParser
       ↓
-    END → hint text returned to user
+Hint saved to the database and returned
 ```
 
-**Fallback chain:** If LLaMA 3.3 70B fails → automatically retries with LLaMA 3.1 8B
+**Fallback:** if `openai/gpt-oss-120b` fails, the request is tried once on `qwen/qwen3.8-27b`. If both fail, the API returns 503 and saves nothing.
 
 ---
 
