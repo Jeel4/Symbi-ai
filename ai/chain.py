@@ -190,7 +190,12 @@ def hint_node(state: HintState) -> HintState:
     LangGraph Node: generates one hint at the current hint_number.
     Reads state, calls LangChain chain, writes result back to state.
     """
-    previous = state["hints_generated"][-1] if state["hints_generated"] else ""
+    # Every earlier hint in this session, labelled, so the model can build on
+    # them instead of repeating or contradicting them.
+    previous = "\n\n".join(
+        f"Hint {i}: {text}"
+        for i, text in enumerate(state["hints_generated"], start=1)
+    )
 
     hint_text, elapsed = generate_hint_with_chain(
         question=state["question"],
@@ -250,9 +255,11 @@ def run_hint_graph(
     code: str,
     hint_number: int,
     want_direct_answer: bool = False,
+    previous_hints: list[str] | None = None,
 ) -> tuple[str, int]:
     """
     Public API: runs the LangGraph hint state machine.
+    previous_hints: the hints already given in this session, oldest first.
     Returns (hint_text, response_time_ms).
     """
     initial_state: HintState = {
@@ -261,7 +268,7 @@ def run_hint_graph(
         "hint_number":        hint_number,
         "max_hints":          3,
         "want_direct_answer": want_direct_answer,
-        "hints_generated":    [],
+        "hints_generated":    list(previous_hints or []),
         "current_hint":       "",
         "response_time_ms":   0,
         "done":               False,

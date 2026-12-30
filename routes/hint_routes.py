@@ -13,6 +13,8 @@ logger = logging.getLogger(__name__)
 
 hint_bp = Blueprint('hints', __name__, url_prefix='/api')
 
+MAX_HINTS = 3  # hints per session before the full answer
+
 
 @hint_bp.route('/get_hint', methods=['POST'])
 @require_auth
@@ -39,12 +41,20 @@ def get_hint():
     if not isinstance(hint_number, int) or not (1 <= hint_number <= 10):
         hint_number = 1
 
+    # The hints already given in this session, so later hints can build on them.
+    earlier_hints = Hint.query.filter(
+        Hint.session_id == session_id,
+        Hint.username == username,
+        Hint.hint_number <= MAX_HINTS,
+    ).order_by(Hint.id).all()
+
     # Run LangGraph hint state machine
     hint_text, response_time_ms = run_hint_graph(
         question=question,
         code=code,
         hint_number=hint_number,
         want_direct_answer=want_direct_answer,
+        previous_hints=[h.hint_text for h in earlier_hints],
     )
 
     if not hint_text:
