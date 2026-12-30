@@ -13,7 +13,8 @@ logger = logging.getLogger(__name__)
 
 hint_bp = Blueprint('hints', __name__, url_prefix='/api')
 
-MAX_HINTS = 3  # hints per session before the full answer
+MAX_HINTS          = 3              # hints per session before the full answer
+ANSWER_HINT_NUMBER = MAX_HINTS + 1  # hint_number stored for a full answer
 
 
 @hint_bp.route('/get_hint', methods=['POST'])
@@ -30,23 +31,35 @@ def get_hint():
     data               = request.json or {}
     question           = data.get('question', '').strip()[:2000]
     code               = data.get('code_context', '').strip()[:10000]
-    hint_number        = data.get('hint_number', 1)
-    want_direct_answer = data.get('want_direct_answer', False)
+    want_direct_answer = bool(data.get('want_direct_answer', False))
     session_id         = data.get('session_id') or \
                          f"{request.current_user}_{int(time.time())}"
     username           = request.current_user
 
     if not question:
         return jsonify({'error': 'Question is required'}), 400
-    if not isinstance(hint_number, int) or not (1 <= hint_number <= 10):
-        hint_number = 1
 
-    # The hints already given in this session, so later hints can build on them.
+    # The hints already given in this session. The server works out the hint
+    # number from these rather than trusting the number the client sends.
     earlier_hints = Hint.query.filter(
         Hint.session_id == session_id,
         Hint.username == username,
         Hint.hint_number <= MAX_HINTS,
     ).order_by(Hint.id).all()
+
+    if want_direct_answer:
+        if len(earlier_hints) < MAX_HINTS:
+            return jsonify({
+                'error': f'The full answer unlocks after {MAX_HINTS} hints.'
+            }), 403
+        hint_number = ANSWER_HINT_NUMBER
+    else:
+        if len(earlier_hints) >= MAX_HINTS:
+            return jsonify({
+                'error': f'All {MAX_HINTS} hints used. You can now ask for the full answer.',
+                'show_direct_answer_option': True,
+            }), 409
+        hint_number = len(earlier_hints) + 1
 
     # Run LangGraph hint state machine
     hint_text, response_time_ms = run_hint_graph(
@@ -96,7 +109,7 @@ def get_hint():
         'hint_id':                  hint.id,
         'session_id':               session_id,
         'response_time_ms':         response_time_ms,
-        'show_direct_answer_option': hint_number >= 3 and not want_direct_answer,
+        'show_direct_answer_option': hint_number >= MAX_HINTS and not want_direct_answer,
     })
 
 

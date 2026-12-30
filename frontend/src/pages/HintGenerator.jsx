@@ -102,7 +102,8 @@ function AnswerCard({ text, hintId, rating, onRate }) {
 // Props:
 //   user, setUser        — auth (same as before)
 //   conversation         — { question, code, hints, showDirectOption,
-//                            directAnswer, directHintId, directRating }
+//                            directAnswer, directHintId, directRating,
+//                            sessionIdRef }
 //   setConversation      — { setQuestion, setCode, setHints, ... }
 //
 // WHY THIS PATTERN:
@@ -115,7 +116,7 @@ export default function HintGenerator({ user, setUser, conversation, setConversa
   // Destructure the conversation state from props
   const {
     question, code, hints, showDirectOption,
-    directAnswer, directHintId, directRating,
+    directAnswer, directHintId, directRating, sessionIdRef,
   } = conversation;
 
   // Destructure the setters from props
@@ -132,11 +133,12 @@ export default function HintGenerator({ user, setUser, conversation, setConversa
   const [error, setError]       = useState('');
   const [showCode, setShowCode] = useState(false);
 
-  // sessionIdRef stays local too — it's a useRef not useState,
-  // so React doesn't track it for rendering. We initialize it once
-  // and it persists as long as this component is mounted.
+  // sessionIdRef lives in App.jsx with the hints, so navigating away and
+  // back keeps the same session — the server counts hints per session.
   // When a new question is typed, the useEffect below regenerates it.
-  const sessionIdRef = useRef(generateSessionId(user?.username || 'user'));
+  if (!sessionIdRef.current) {
+    sessionIdRef.current = generateSessionId(user?.username || 'user');
+  }
   const feedEndRef   = useRef(null);
   const navigate     = useNavigate();
 
