@@ -219,6 +219,19 @@ export default function MetricsDashboard({ user, setUser }) {
             }}>
               <span style={{ width: 18, textAlign: 'center' }}>◻</span> My stats
             </div>
+            <div
+              className="nav-item"
+              style={{ display: 'flex', alignItems: 'center', gap: 9, padding: '7px 10px',
+                borderRadius: 'var(--radius-sm)', fontSize: 13, color: 'var(--text-secondary)',
+                cursor: 'pointer', marginBottom: 2,
+                transition: 'all var(--transition-fast)',
+              }}
+              onClick={() => navigate('/profile')}
+              onMouseEnter={e => { e.currentTarget.style.background = 'var(--bg-elevated)'; e.currentTarget.style.color = 'var(--text-primary)'; }}
+              onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--text-secondary)'; }}
+            >
+              <span style={{ width: 18, textAlign: 'center' }}>○</span> Profile
+            </div>
           </nav>
           <div style={{ padding: '12px 10px', borderTop: '1px solid var(--border-subtle)' }}>
             <div style={{

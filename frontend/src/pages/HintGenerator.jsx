@@ -311,6 +311,9 @@ export default function HintGenerator({ user, setUser, conversation, setConversa
             <div className="nav-item" onClick={() => navigate('/metrics')}>
               <span className="nav-icon">◻</span> My stats
             </div>
+            <div className="nav-item" onClick={() => navigate('/profile')}>
+              <span className="nav-icon">○</span> Profile
+            </div>
           </nav>
           <div className="sidebar-bottom">
             <div className="user-row">
@@ -333,6 +336,8 @@ export default function HintGenerator({ user, setUser, conversation, setConversa
             <div style={{ display: 'flex', gap: 8 }}>
               <button className="s-btn-ghost" style={{ padding: '5px 10px', fontSize: 12 }}
                 onClick={() => navigate('/metrics')}>Stats</button>
+              <button className="s-btn-ghost" style={{ padding: '5px 10px', fontSize: 12 }}
+                onClick={() => navigate('/profile')}>Profile</button>
               <button className="s-btn-danger" style={{ padding: '5px 10px' }}
                 onClick={() => { setUser(null); navigate('/'); }}>Out</button>
             </div>
