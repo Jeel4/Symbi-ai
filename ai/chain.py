@@ -51,8 +51,8 @@ def _make_llm(model: str, temperature: float = 0.7) -> ChatGroq:
         api_key=os.environ.get("GROQ_API_KEY"),
     )
 
-PRIMARY_MODEL  = "llama-3.3-70b-versatile"
-FALLBACK_MODEL = "llama-3.1-8b-instant"
+PRIMARY_MODEL  = "openai/gpt-oss-120b"
+FALLBACK_MODEL = "qwen/qwen3.8-27b"
 
 
 # ── Prompt Templates ──────────────────────────────────────────────────────────
