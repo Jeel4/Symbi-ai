@@ -40,14 +40,22 @@ logger = logging.getLogger(__name__)
 
 # ── LLM Setup ─────────────────────────────────────────────────────────────────
 # ChatGroq is LangChain's Groq integration.
-# temperature=0.7: balanced creativity. max_tokens=700: enough for a good hint.
+# temperature=0.7: balanced creativity.
+# max_tokens caps the reply length, which also caps what each request can
+# cost. The prompts ask for short replies; these caps are the hard stop.
+# A full answer needs more room than a hint, or it is cut off mid-sentence.
 # We define two models — primary (large, high quality) and fallback (fast).
 
-def _make_llm(model: str, temperature: float = 0.7) -> ChatGroq:
+HINT_MAX_TOKENS   = 700
+ANSWER_MAX_TOKENS = 1500
+
+
+def _make_llm(model: str, temperature: float = 0.7,
+              max_tokens: int = HINT_MAX_TOKENS) -> ChatGroq:
     return ChatGroq(
         model=model,
         temperature=temperature,
-        max_tokens=700,
+        max_tokens=max_tokens,
         api_key=os.environ.get("GROQ_API_KEY"),
     )
 
@@ -66,7 +74,8 @@ HINT_PROMPTS = {
         ("system", """You are a friendly programming tutor giving the FIRST hint.
 Give a conceptual hint only. Guide the student's thinking with a simple analogy.
 Ask ONE guiding question. Be encouraging.
-DO NOT provide the answer or any code solution."""),
+DO NOT provide the answer or any code solution.
+Be brief and to the point: at most 80 words."""),
         ("human", "Question: {question}\n\nCode (if any):\n{code}\n\nProvide Hint 1:"),
     ]),
     2: ChatPromptTemplate.from_messages([
@@ -74,7 +83,8 @@ DO NOT provide the answer or any code solution."""),
 Give a strategic hint about the approach or algorithm.
 Hint at relevant patterns without giving them away.
 Ask ONE question about the next step.
-DO NOT provide the answer or complete code."""),
+DO NOT provide the answer or complete code.
+Be brief and to the point: at most 120 words."""),
         ("human", "Question: {question}\n\nCode (if any):\n{code}\n\nPrevious hint given:\n{previous_hint}\n\nProvide Hint 2:"),
     ]),
     3: ChatPromptTemplate.from_messages([
@@ -82,16 +92,18 @@ DO NOT provide the answer or complete code."""),
 Give an implementation-focused hint.
 You may show a small pseudocode snippet for ONE part only.
 Point out common mistakes to avoid.
-DO NOT provide the complete solution."""),
+DO NOT provide the complete solution.
+Be brief and to the point: at most 150 words, and at most 3 mistakes."""),
         ("human", "Question: {question}\n\nCode (if any):\n{code}\n\nPrevious hints:\n{previous_hint}\n\nProvide Hint 3:"),
     ]),
     "answer": ChatPromptTemplate.from_messages([
         ("system", """You are a helpful programming tutor giving the complete solution.
-Provide a clear, comprehensive explanation including:
-1. The core concept
-2. Step-by-step implementation
-3. A well-commented code example
-4. Common pitfalls to avoid"""),
+Answer exactly what was asked, directly and to the point:
+1. The core idea, in one or two sentences
+2. ONE well-commented code solution (the simplest correct approach)
+3. At most 3 common pitfalls, one line each
+Do not add alternative approaches, extra variants, a recap or closing remarks.
+Keep the text outside the code under 150 words."""),
         ("human", "Question: {question}\n\nCode (if any):\n{code}\n\nProvide the complete solution:"),
     ]),
 }
@@ -128,6 +140,7 @@ def generate_hint_with_chain(
     """
     key = "answer" if want_direct_answer else min(hint_number, 3)
     prompt = HINT_PROMPTS[key]
+    max_tokens = ANSWER_MAX_TOKENS if want_direct_answer else HINT_MAX_TOKENS
 
     inputs = {
         "question": question,
@@ -138,7 +151,7 @@ def generate_hint_with_chain(
     for model_name in [PRIMARY_MODEL, FALLBACK_MODEL]:
         try:
             start = time.time()
-            llm   = _make_llm(model_name)
+            llm   = _make_llm(model_name, max_tokens=max_tokens)
             chain = _build_chain(prompt, llm)
             result = chain.invoke(inputs)
             elapsed_ms = int((time.time() - start) * 1000)
