@@ -331,8 +331,22 @@ export default function HintGenerator({ user, setUser, conversation, setConversa
                     <span className="thinking-label">Thinking…</span>
                   </div>
                 )}
+                {hints.length > 0 && hints.length < 3 && !loading && (
+                  <div className="direct-btn-row" style={{ flexDirection: 'column', alignItems: 'center', gap: 10 }}>
+                    <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: 0 }}>
+                      Still stuck? The next hint goes a little deeper.
+                    </p>
+                    <button className="s-btn-ghost" style={{ fontSize: 13, padding: '8px 18px' }}
+                      onClick={() => getHint(false)}>
+                      Get hint {hints.length + 1} of 3 →
+                    </button>
+                  </div>
+                )}
                 {showDirectOption && !directAnswer && !loading && (
-                  <div className="direct-btn-row">
+                  <div className="direct-btn-row" style={{ flexDirection: 'column', alignItems: 'center', gap: 10 }}>
+                    <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: 0 }}>
+                      You've used all 3 hints. Still stuck? You can now see the full answer.
+                    </p>
                     <button className="s-btn-ghost" style={{ fontSize: 13, padding: '8px 18px' }}
                       onClick={() => getHint(true)}>
                       Show me the answer →
@@ -363,7 +377,7 @@ export default function HintGenerator({ user, setUser, conversation, setConversa
                   maxLength={2000}
                   rows={2}
                   onKeyDown={e => {
-                    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && question.trim() && !loading)
+                    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && question.trim() && !loading && hints.length < 3)
                       getHint(false);
                   }}
                 />
@@ -392,7 +406,7 @@ export default function HintGenerator({ user, setUser, conversation, setConversa
                     <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>⌘↵ to send</span>
                     <button
                       className="send-btn"
-                      disabled={!question.trim() || loading}
+                      disabled={!question.trim() || loading || hints.length >= 3}
                       onClick={() => getHint(false)}
                     >↑</button>
                   </div>
@@ -401,6 +415,11 @@ export default function HintGenerator({ user, setUser, conversation, setConversa
               {hints.length > 0 && !showDirectOption && (
                 <p className="dock-hint">
                   Hint {hints.length} of 3 — {3 - hints.length} more available
+                </p>
+              )}
+              {hints.length >= 3 && (
+                <p className="dock-hint">
+                  All 3 hints used — type a new question to start again
                 </p>
               )}
             </div>
