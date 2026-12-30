@@ -5,6 +5,7 @@ import logging
 from flask import Blueprint, request, jsonify
 from models import db, User, Hint, Session
 from auth import require_auth, hash_password, verify_password
+from rate_limiter import check_rate_limit, get_client_ip, LOGIN_LIMIT, LOGIN_WINDOW
 
 logger = logging.getLogger(__name__)
 profile_bp = Blueprint('profile', __name__, url_prefix='/api')
@@ -51,6 +52,42 @@ def update_profile():
 
     db.session.commit()
     return jsonify({'success': True, 'message': 'Profile updated'})
+
+
+@profile_bp.route('/profile', methods=['DELETE'])
+@require_auth
+def delete_account():
+    """
+    Permanently deletes the current user's account and everything linked
+    to it: hints, sessions and ratings. The relationships on the User model
+    cascade the delete, so removing the user removes the rest.
+
+    The password is required, so a signed-in browser left unattended (or a
+    copied login token) is not enough to delete an account.
+    """
+    username = request.current_user
+    user     = User.query.filter_by(username=username).first()
+
+    if not user:
+        return jsonify({'error': 'User not found'}), 404
+
+    # Same limit as login: this endpoint checks a password too.
+    limited, wait = check_rate_limit(get_client_ip(), LOGIN_LIMIT, LOGIN_WINDOW)
+    if limited:
+        return jsonify({
+            'error': f'Too many attempts. Try again in {wait} seconds.',
+            'retry_after': wait
+        }), 429
+
+    # 403, not 401: the frontend treats 401 as "login expired" and signs out.
+    password = (request.get_json(silent=True) or {}).get('password', '')
+    if not password or not verify_password(password, user.password):
+        return jsonify({'error': 'Password is incorrect'}), 403
+
+    db.session.delete(user)
+    db.session.commit()
+    logger.info(f"Account deleted: {username}")
+    return jsonify({'success': True, 'message': 'Account deleted'})
 
 
 @profile_bp.route('/profile/change-password', methods=['POST'])

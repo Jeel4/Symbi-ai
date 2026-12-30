@@ -16,7 +16,7 @@ export default function Login({ setUser }) {
   // Other pages can send the user here with a message to show, and an email
   // to fill in (for example, right after creating an account).
   const location = useLocation();
-  const notice   = location.state?.notice || '';
+  const [notice, setNotice] = useState(location.state?.notice || '');
   const [email,     setEmail]     = useState(location.state?.email || '');
   const [password,  setPassword]  = useState('');
   const [loading,   setLoading]   = useState(false);
@@ -28,6 +28,16 @@ export default function Login({ setUser }) {
   const [countdown, setCountdown] = useState(0);
   const timerRef = useRef(null);
   const navigate  = useNavigate();
+
+  // A page that signs the user out (account deletion) leaves its message
+  // in sessionStorage. Show it once, then clear it.
+  useEffect(() => {
+    const flash = sessionStorage.getItem('symbi_notice');
+    if (flash) {
+      sessionStorage.removeItem('symbi_notice');
+      setNotice(flash);
+    }
+  }, []);
 
   // Countdown effect — decrements every second until 0
   useEffect(() => {
