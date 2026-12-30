@@ -85,35 +85,37 @@ The system tracks learning patterns, measures hint helpfulness through explicit 
 
 ```
 symbi-ai/
-├── app.py                    # Application factory — registers blueprints
-├── models.py                 # SQLAlchemy ORM models
-├── auth.py                   # JWT helpers + require_auth decorator
-├── rate_limiter.py           # Sliding window rate limiter
-├── requirements.txt
-├── .env.example
-├── .gitignore
-├── render.yaml               # Render deployment config
-├── migrations/               # Flask-Migrate schema versions
-├── ai/
-│   └── chain.py              # LangChain LCEL + LangGraph state machine
-├── routes/
-│   ├── auth_routes.py        # /register, /login
-│   ├── hint_routes.py        # /api/get_hint, /api/rate_hint
-│   ├── metrics_routes.py     # /api/metrics
-│   └── profile_routes.py     # /api/profile
-└── frontend/
+├── render.yaml                   # Render deployment config (backend)
+├── README.md
+├── LICENSE
+├── backend/                      # Flask API — deployed on Render
+│   ├── app.py                    # Application factory — registers blueprints
+│   ├── models.py                 # SQLAlchemy ORM models
+│   ├── auth.py                   # JWT helpers + require_auth decorator
+│   ├── rate_limiter.py           # Sliding window rate limiter
+│   ├── requirements.txt
+│   ├── .env.example              # Copy to .env and fill in
+│   ├── migrations/               # Flask-Migrate configuration
+│   ├── ai/
+│   │   └── chain.py              # LangChain LCEL + LangGraph state machine
+│   └── routes/
+│       ├── auth_routes.py        # /register, /login
+│       ├── hint_routes.py        # /api/get_hint, /api/rate_hint
+│       ├── metrics_routes.py     # /api/metrics
+│       └── profile_routes.py     # /api/profile
+└── frontend/                     # React app — deployed on Vercel
     └── src/
         ├── App.jsx               # Root — lifted conversation state + localStorage
         ├── design-system.css     # Design tokens + global styles
         ├── components/
         │   ├── Logo.jsx
-        │   └── Sidebar.jsx       # Shared sidebar with session history
+        │   └── Sidebar.jsx       # Not currently used by any page
         └── pages/
             ├── Login.jsx         # Rate limit countdown timer
             ├── SignUp.jsx
             ├── HintGenerator.jsx # Main chat interface
             ├── MetricsDashboard.jsx
-            └── Profile.jsx       # Edit bio, change password
+            └── Profile.jsx       # Picture, bio, password, delete account
 ```
 
 ---
@@ -132,21 +134,17 @@ git clone https://github.com/Jeel4/Symbi-ai.git
 cd Symbi-ai
 
 # 2. Install Python dependencies
+cd backend
 pip install -r requirements.txt
 
 # 3. Create environment file
 cp .env.example .env
 # Edit .env — add your GROQ_API_KEY and JWT_SECRET_KEY
 
-# 4. Initialize database
-flask db init
-flask db migrate -m "initial schema"
-flask db upgrade
-
-# 5. Start backend
+# 4. Start backend (database tables are created automatically)
 python app.py
 
-# 6. Start frontend (new terminal)
+# 5. Start frontend (new terminal, from the project root)
 cd frontend
 npm install
 npm start
