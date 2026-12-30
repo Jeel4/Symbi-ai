@@ -119,7 +119,7 @@ def generate_hint_with_chain(
     """
     Generates a hint using LangChain LCEL chain with timing and fallback.
 
-    Returns (hint_text, response_time_ms)
+    Returns (hint_text, response_time_ms). hint_text is "" if every model failed.
 
     WHY FALLBACK:
     If the primary 70B model fails (overloaded, rate-limited), we automatically
@@ -148,7 +148,9 @@ def generate_hint_with_chain(
             logger.error(f"Chain failed with {model_name}: {e}")
             continue
 
-    return "I'm having trouble generating a hint right now. Please try again.", 0
+    # Both models failed. Return an empty hint so the caller can report the
+    # failure instead of saving an error message as if it were a real hint.
+    return "", 0
 
 
 # ── LangGraph: Progressive Hint State Machine ─────────────────────────────────
@@ -202,7 +204,7 @@ def hint_node(state: HintState) -> HintState:
         **state,
         "current_hint":      hint_text,
         "response_time_ms":  elapsed,
-        "hints_generated":   state["hints_generated"] + [hint_text],
+        "hints_generated":   state["hints_generated"] + ([hint_text] if hint_text else []),
         "done":              True,  # We generate one hint per invocation
     }
 
