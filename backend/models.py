@@ -18,6 +18,9 @@ class User(db.Model):
     hints        = db.relationship('Hint',       back_populates='user', cascade='all, delete-orphan')
     sessions     = db.relationship('Session',    back_populates='user', cascade='all, delete-orphan')
     hint_ratings = db.relationship('HintRating', back_populates='user', cascade='all, delete-orphan')
+    access_requests = db.relationship('AccessRequest', back_populates='user', cascade='all, delete-orphan')
+    # Sessions granted by an admin, on top of the free ones. See usage.py.
+    extra_sessions  = db.Column(db.Integer, nullable=True, default=0)
     def to_dict(self):
         return {'username': self.username, 'email': self.email, 'bio': self.bio,
                 'avatar_url': self.avatar_url, 'created_at': self.created_at}
@@ -51,6 +54,9 @@ class Session(db.Model):
     total_hints       = db.Column(db.Integer, default=0)
     got_direct_answer = db.Column(db.Integer, default=0)
     outcome           = db.Column(db.String(30), default='in_progress')
+    # 'free' = one of the user's free sessions; 'granted' = used an
+    # extra session given by an admin. Only free ones count toward the free limit.
+    source            = db.Column(db.String(10), default='free')
     user = db.relationship('User', back_populates='sessions')
 
 class HintRating(db.Model):
@@ -62,3 +68,16 @@ class HintRating(db.Model):
     timestamp = db.Column(db.Float, default=lambda: datetime.now(timezone.utc).timestamp())
     hint = db.relationship('Hint', back_populates='ratings')
     user = db.relationship('User', back_populates='hint_ratings')
+
+class AccessRequest(db.Model):
+    """A user's request to the admins for more sessions."""
+    __tablename__ = 'access_requests'
+    id               = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    username         = db.Column(db.String(30), db.ForeignKey('users.username'), nullable=False)
+    message          = db.Column(db.Text, nullable=False)
+    status           = db.Column(db.String(12), nullable=False, default='open')   # open | granted | dismissed
+    created_at       = db.Column(db.Float, default=lambda: datetime.now(timezone.utc).timestamp())
+    resolved_at      = db.Column(db.Float)
+    resolved_by      = db.Column(db.String(30))
+    granted_sessions = db.Column(db.Integer)
+    user = db.relationship('User', back_populates='access_requests')

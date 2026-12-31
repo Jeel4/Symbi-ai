@@ -42,6 +42,9 @@ The app records each session, lets students rate every hint, and shows the resul
 | **Short, direct replies** | Word limits in each prompt and a token cap per reply (700 for a hint, 1500 for a full answer) |
 | **Formatted replies** | Hints and answers are rendered as Markdown: headings, lists, code blocks and tables |
 | **Model fallback** | If the primary model fails, the request is retried once on a second model. If both fail, nothing is saved and the user sees an error |
+| **Session history** | Past questions are listed in the sidebar; any of them can be reopened with its hints and answer, and continued |
+| **Free-tier limits** | Two free sessions per user every 4 hours and 4,000 tokens per session, shown on a Usage page. New sessions pause while Groq's own allowance is nearly used up |
+| **Requesting more** | A user who has run out can send a request from the Usage page; admins see it there and grant extra sessions |
 | **Accounts** | Sign up, sign in, change password, and delete the account with two confirmations and a password check |
 | **Profile** | Bio and a profile picture, shrunk to 128×128 in the browser and stored with the account |
 | **Ratings and analytics** | Thumbs up or down on every hint; a dashboard shows helpfulness rate, hints per session, direct-answer rate and response time |
@@ -89,6 +92,7 @@ symbi-ai/
 │   ├── models.py                 # SQLAlchemy ORM models
 │   ├── auth.py                   # JWT helpers + require_auth decorator
 │   ├── rate_limiter.py           # Sliding window rate limiter
+│   ├── usage.py                  # Free-tier limits: sessions per window, tokens per session
 │   ├── requirements.txt          # Pinned dependency versions
 │   ├── .env.example              # Copy to .env and fill in
 │   ├── migrations/               # Flask-Migrate configuration (no versions yet)
@@ -98,19 +102,22 @@ symbi-ai/
 │       ├── auth_routes.py        # /register, /login
 │       ├── hint_routes.py        # /api/get_hint, /api/rate_hint
 │       ├── metrics_routes.py     # /api/metrics
-│       └── profile_routes.py     # /api/profile
+│       ├── profile_routes.py     # /api/profile
+│       ├── session_routes.py     # /api/sessions (history)
+│       └── usage_routes.py       # /api/usage, /api/admin
 └── frontend/                     # React app — deployed on Vercel
     └── src/
         ├── App.jsx               # Routes, login state, current conversation
         ├── design-system.css     # Design tokens + global styles
         ├── components/
         │   ├── Logo.jsx
-        │   └── Sidebar.jsx       # Not currently used by any page
+        │   └── Sidebar.jsx       # Shared sidebar: navigation, history, account
         └── pages/
             ├── Login.jsx
             ├── SignUp.jsx
             ├── HintGenerator.jsx # Main question and hint interface
             ├── MetricsDashboard.jsx
+            ├── Usage.jsx         # Allowance bars, request form, admin section
             └── Profile.jsx       # Picture, bio, password, delete account
 ```
 
@@ -162,6 +169,7 @@ python -c "import secrets; print(secrets.token_hex(32))"
 | `GROQ_API_KEY` | Yes | Key for the Groq API. Without it every hint request fails |
 | `JWT_SECRET_KEY` | Yes on Render | Signs login tokens. Locally, a temporary one is generated if it is missing |
 | `DATABASE_URL` | Yes on Render | PostgreSQL address. Locally, leave it unset to use a SQLite file |
+| `ADMIN_EMAILS` | No | Comma-separated emails of the accounts that can grant extra sessions on the Usage page |
 | `FLASK_DEBUG` | No | `True` enables Flask debug mode with `python app.py` |
 
 On Render the app refuses to start without `JWT_SECRET_KEY` and `DATABASE_URL`. Render's disk is wiped on every deploy and restart, so a SQLite file there would lose all data.
@@ -196,13 +204,20 @@ There are no migration files. Tables are created at startup, and a column added 
 | POST | `/api/get_hint` | Bearer JWT | Next hint for a session, or the full answer once three hints are used |
 | POST | `/api/rate_hint` | Bearer JWT | Rate one of your hints helpful or not |
 | GET | `/api/metrics` | Bearer JWT | Personal analytics |
+| GET | `/api/sessions` | Bearer JWT | The user's past sessions, newest first |
+| GET | `/api/sessions/<id>` | Bearer JWT | One past session in full |
+| GET | `/api/usage` | Bearer JWT | Sessions and tokens used, and what is left |
+| POST | `/api/usage/request` | Bearer JWT | Ask the admins for more sessions |
+| GET | `/api/admin/overview` | Admin | Open requests and every user's usage |
+| POST | `/api/admin/grant` | Admin | Give a user extra sessions |
+| POST | `/api/admin/requests/<id>/dismiss` | Admin | Close a request without granting |
 | GET | `/api/profile` | Bearer JWT | Profile details and totals |
 | PATCH | `/api/profile` | Bearer JWT | Update the bio or the profile picture |
 | DELETE | `/api/profile` | Bearer JWT | Delete the account and all its data; requires the password |
 | POST | `/api/profile/change-password` | Bearer JWT | Change the password |
 | GET | `/health` | None | Server and database status |
 
-`/api/get_hint` returns 403 if the full answer is requested before three hints, 409 if a fourth hint is requested, 429 when rate limited, and 503 if the AI service fails.
+`/api/get_hint` returns 403 if the full answer is requested before three hints, if the user has no sessions left, or if the session has used its tokens; 409 if a fourth hint is requested; 429 when rate limited; and 503 if the AI service fails or Groq's allowance is used up. Error responses carry a `code` field (`session_limit`, `session_token_cap`, `capacity`) where it helps the frontend.
 
 ---
 
@@ -228,7 +243,9 @@ There are no migration files. Tables are created at startup, and a column added 
 - A login token stays valid for up to 24 hours after its account is deleted, although requests with it fail.
 - There is no email verification or password reset by email.
 - There are no automated tests yet.
-- Groq's free tier allows a limited number of requests per day for each model.
+- Groq's free tier allows a limited number of requests per day for each model. The app tracks what Groq reports and pauses new sessions when little is left, but that count is kept in memory and starts unknown after a restart.
+- The sidebar, and so the history list, is hidden on phones.
+- Admins learn of a new request only by opening the Usage page; there is no email notification.
 
 ---
 

@@ -31,6 +31,7 @@ import SignUp           from './pages/SignUp';
 import HintGenerator    from './pages/HintGenerator';
 import MetricsDashboard from './pages/MetricsDashboard';
 import Profile          from './pages/Profile';
+import Usage            from './pages/Usage';
 import './design-system.css';
 
 const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000';
@@ -145,6 +146,7 @@ export default function App() {
         <Route path="/signup"  element={<SignUp   setUser={handleSetUser} />} />
         <Route path="/hint"    element={user ? <HintGenerator    user={user} setUser={handleSetUser} conversation={conversation} setConversation={setConversation} history={historyApi} /> : <Navigate to="/" replace />} />
         <Route path="/metrics" element={user ? <MetricsDashboard user={user} setUser={handleSetUser} history={historyApi} /> : <Navigate to="/" replace />} />
+        <Route path="/usage"   element={user ? <Usage            user={user} setUser={handleSetUser} history={historyApi} /> : <Navigate to="/" replace />} />
         <Route path="/profile" element={user ? <Profile          user={user} setUser={handleSetUser} history={historyApi} /> : <Navigate to="/" replace />} />
       </Routes>
     </Router>

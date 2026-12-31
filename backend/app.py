@@ -54,6 +54,8 @@ def _add_missing_columns(db) -> None:
         ('users', 'avatar_url', 'TEXT'),
         ('hints', 'tokens_in',  'INTEGER'),
         ('hints', 'tokens_out', 'INTEGER'),
+        ('users', 'extra_sessions', 'INTEGER DEFAULT 0'),
+        ('sessions', 'source', "VARCHAR(10) DEFAULT 'free'"),
     ]
     for table, column, sql_type in wanted:
         existing = {c['name'] for c in inspect(db.engine).get_columns(table)}
@@ -126,12 +128,14 @@ def create_app() -> Flask:
     from routes.metrics_routes import metrics_bp
     from routes.profile_routes import profile_bp
     from routes.session_routes import session_bp
+    from routes.usage_routes   import usage_bp
 
     app.register_blueprint(auth_bp)       # /register, /login
     app.register_blueprint(hint_bp)       # /api/get_hint, /api/rate_hint
     app.register_blueprint(metrics_bp)    # /api/metrics
     app.register_blueprint(profile_bp)    # /api/profile
     app.register_blueprint(session_bp)    # /api/sessions
+    app.register_blueprint(usage_bp)      # /api/usage, /api/admin
 
     # ── Health endpoint ───────────────────────────────────────────────────────
     # GET /health — used by cron job to keep Render awake
