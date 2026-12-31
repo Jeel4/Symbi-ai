@@ -33,6 +33,8 @@ import MetricsDashboard from './pages/MetricsDashboard';
 import Profile          from './pages/Profile';
 import './design-system.css';
 
+const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000';
+
 // Keys used in localStorage — constants prevent typos
 const STORAGE_KEY_USER = 'symbi_user';
 
@@ -61,6 +63,11 @@ export default function App() {
   // Session id for the current question. Kept here, next to the hints, so
   // both survive navigation together — the server counts hints per session.
   const sessionIdRef = useRef(null);
+  // Set to a question's text while a past session is being reopened, so the
+  // question page keeps the loaded hints instead of starting a new session.
+  const restoringRef = useRef(null);
+  // Changes whenever a hint is saved; the sidebar reloads its history list.
+  const [historyVersion, setHistoryVersion] = useState(0);
 
   // ── Persist user to localStorage whenever it changes ──────────────────────
   // This useEffect runs every time `user` changes.
@@ -82,20 +89,63 @@ export default function App() {
       setShowDirectOption(false); setDirectAnswer(null);
       setDirectHintId(null); setDirectRating(null);
       sessionIdRef.current = null;
+      restoringRef.current = null;
     }
   };
 
-  const conversation    = { question, code, hints, showDirectOption, directAnswer, directHintId, directRating, sessionIdRef };
+  // ── Session history ───────────────────────────────────────────────────────
+  // Start a blank question (the "+ New" button in the sidebar).
+  const newQuestion = (navigate) => {
+    restoringRef.current = '';
+    setQuestion(''); setCode(''); setHints([]);
+    setShowDirectOption(false); setDirectAnswer(null);
+    setDirectHintId(null); setDirectRating(null);
+    sessionIdRef.current = null;
+    navigate('/hint');
+  };
+
+  // Reopen a past session from the history list, with its hints and answer.
+  const openSession = async (sessionId, navigate) => {
+    if (!user?.token) return;
+    try {
+      const res = await fetch(`${API_URL}/api/sessions/${encodeURIComponent(sessionId)}`, {
+        headers: { 'Authorization': `Bearer ${user.token}` },
+      });
+      if (res.status === 401) { handleSetUser(null); navigate('/'); return; }
+      if (!res.ok) return;
+      const s = await res.json();
+      restoringRef.current = s.question;
+      sessionIdRef.current = s.session_id;
+      setQuestion(s.question);
+      setCode(s.code_context || '');
+      setHints(s.hints.map(h => ({ text: h.text, hint_id: h.hint_id, rating: h.rating ?? null })));
+      setShowDirectOption(s.hints.length >= 3);
+      setDirectAnswer(s.direct_answer ? s.direct_answer.text : null);
+      setDirectHintId(s.direct_answer ? s.direct_answer.hint_id : null);
+      setDirectRating(s.direct_answer ? (s.direct_answer.rating ?? null) : null);
+      navigate('/hint');
+    } catch (e) { console.error('could not open session', e); }
+  };
+
+  const conversation    = { question, code, hints, showDirectOption, directAnswer, directHintId, directRating, sessionIdRef, restoringRef };
   const setConversation = { setQuestion, setCode, setHints, setShowDirectOption, setDirectAnswer, setDirectHintId, setDirectRating };
+
+  const historyApi = {
+    version:         historyVersion,
+    activeSessionId: sessionIdRef.current,
+    refresh:         () => setHistoryVersion(v => v + 1),
+    openSession,
+    newQuestion,
+  };
 
   return (
     <Router>
       <Routes>
         <Route path="/"        element={<Login    setUser={handleSetUser} />} />
         <Route path="/signup"  element={<SignUp   setUser={handleSetUser} />} />
-        <Route path="/hint"    element={user ? <HintGenerator    user={user} setUser={handleSetUser} conversation={conversation} setConversation={setConversation} /> : <Navigate to="/" replace />} />
-        <Route path="/metrics" element={user ? <MetricsDashboard user={user} setUser={handleSetUser} /> : <Navigate to="/" replace />} />
-        <Route path="/profile" element={user ? <Profile          user={user} setUser={handleSetUser} /> : <Navigate to="/" replace />} />
+        <Route path="/hint"    element={user ? <HintGenerator    user={user} setUser={handleSetUser} conversation={conversation} setConversation={setConversation} history={historyApi} /> : <Navigate to="/" replace />} />
+        <Route path="/metrics" element={user ? <MetricsDashboard user={user} setUser={handleSetUser} history={historyApi} /> : <Navigate to="/" replace />} />
+        <Route path="/profile" element={user ? <Profile          user={user} setUser={handleSetUser} history={historyApi} /> : <Navigate to="/" replace />} />
       </Routes>
     </Router>
   );
