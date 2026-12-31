@@ -20,7 +20,10 @@ from flask import request
 
 logger = logging.getLogger(__name__)
 
-# { ip_address: [timestamp1, timestamp2, ...] }
+# { "ip|limit|window": [timestamp1, timestamp2, ...] }
+# Each kind of limit keeps its own count per address. Without that, hint
+# requests counted toward the login limit, so a student who asked ten
+# questions could be locked out of signing in.
 _store: dict[str, list[float]] = defaultdict(list)
 
 # ── Limits ────────────────────────────────────────────────────────────────────
@@ -62,16 +65,17 @@ def check_rate_limit(ip: str, limit: int, window: int) -> tuple[bool, int]:
     """
     now = time.time()
     cutoff = now - window
+    key = f"{ip}|{limit}|{window}"
 
     # Slide: remove expired timestamps
-    _store[ip] = [t for t in _store[ip] if t > cutoff]
+    _store[key] = [t for t in _store[key] if t > cutoff]
 
-    if len(_store[ip]) >= limit:
+    if len(_store[key]) >= limit:
         # Time until the oldest request falls outside the window
-        oldest = _store[ip][0]
+        oldest = _store[key][0]
         seconds_remaining = int(window - (now - oldest)) + 1
-        logger.warning(f"Rate limit hit: {ip} ({len(_store[ip])}/{limit})")
+        logger.warning(f"Rate limit hit: {ip} ({len(_store[key])}/{limit})")
         return True, seconds_remaining
 
-    _store[ip].append(now)
+    _store[key].append(now)
     return False, 0

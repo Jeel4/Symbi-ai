@@ -48,6 +48,15 @@ def get_hint():
     existing_session = Session.query.filter_by(session_id=session_id, username=username).first()
     session_source   = None   # set when this request starts a new session
 
+    # Session ids are made up by the browser. If this one already belongs to
+    # another user, refuse it: creating it again would fail, and using it
+    # would mix two people's hints.
+    if not existing_session and Session.query.filter_by(session_id=session_id).first():
+        return jsonify({
+            'error': 'This session cannot be used. Start a new question to continue.',
+            'code':  'session_conflict',
+        }), 409
+
     if existing_session:
         # The request that crosses the cap was allowed to finish; this one is not.
         if usage.session_tokens(username, session_id) >= usage.SESSION_TOKEN_CAP:

@@ -1,0 +1,52 @@
+#!/bin/sh
+# =============================================================================
+# pre-push — runs every test before a push, and stops the push if any fail.
+#
+# Turn it on once per clone:      git config core.hooksPath .githooks
+# Skip it for one push (rarely):  git push --no-verify
+#
+# It runs, in order:
+#   1. the backend tests   (pytest)
+#   2. the frontend tests  (Jest)
+#   3. a frontend build with warnings treated as errors, as Vercel does
+#
+# The tests need no Groq key, no network and no database.
+# Note: it tests the files as they are on disk, including uncommitted changes.
+# =============================================================================
+
+ROOT="$(git rev-parse --show-toplevel)" || exit 1
+cd "$ROOT" || exit 1
+
+fail() {
+  echo ""
+  echo "pre-push: $1"
+  echo "pre-push: PUSH STOPPED. Fix the problem above and push again."
+  exit 1
+}
+
+# Use the project's virtual environment if there is one.
+if   [ -x "$ROOT/.venv/Scripts/python.exe" ]; then PY="$ROOT/.venv/Scripts/python.exe"
+elif [ -x "$ROOT/.venv/bin/python" ];         then PY="$ROOT/.venv/bin/python"
+elif command -v python  >/dev/null 2>&1;      then PY="python"
+elif command -v python3 >/dev/null 2>&1;      then PY="python3"
+else fail "Python was not found."
+fi
+
+echo "pre-push: [1/3] backend tests"
+"$PY" -m pytest --version >/dev/null 2>&1 \
+  || fail "pytest is not installed. Run: pip install -r backend/requirements.txt -r backend/requirements-dev.txt"
+( cd backend && "$PY" -m pytest -q -p no:cacheprovider ) || fail "backend tests failed."
+
+echo ""
+echo "pre-push: [2/3] frontend tests"
+[ -d frontend/node_modules ] || fail "frontend packages are not installed. Run: npm install --prefix frontend"
+( cd frontend && CI=true npm test --silent -- --watchAll=false ) || fail "frontend tests failed."
+
+echo ""
+echo "pre-push: [3/3] frontend build"
+( cd frontend && CI=true npm run build --silent >/dev/null ) \
+  || fail "the frontend does not build. Run 'npm run build' in frontend/ to see why."
+
+echo ""
+echo "pre-push: all tests passed. Pushing."
+exit 0
