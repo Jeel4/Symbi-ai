@@ -139,7 +139,7 @@ export default function Usage({ user, setUser, history }) {
         .usage-inner { max-width:820px; }
         .u-card { background:var(--bg-surface); border:1px solid var(--border-subtle); border-radius:var(--radius-lg); padding:24px; margin-bottom:16px; }
         .u-title { font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:0.08em; color:var(--text-tertiary); margin-bottom:16px; }
-        .u-big { font-family:var(--font-mono); font-size:22px; font-weight:500; color:var(--accent); }
+        .u-big { font-family:var(--font-mono); font-size:22px; font-weight:500; color:var(--accent); white-space:nowrap; flex-shrink:0; }
         .u-text { font-size:13px; color:var(--text-secondary); line-height:1.7; }
         .u-muted { font-size:12px; color:var(--text-tertiary); }
         .u-row { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:8px; }
@@ -152,8 +152,6 @@ export default function Usage({ user, setUser, history }) {
         .u-table td { padding:7px 8px; border-bottom:1px solid var(--border-subtle); color:var(--text-secondary); vertical-align:top; }
         .u-table td.num, .u-table th.num { text-align:right; font-family:var(--font-mono); }
         .u-num-input { width:64px; }
-        .u-topbar { display:none; gap:8px; margin-bottom:16px; }
-        @media(max-width:768px){ .u-topbar { display:flex; } }
       `}</style>
 
       <div className="usage-shell">
@@ -161,9 +159,6 @@ export default function Usage({ user, setUser, history }) {
 
         <div className="usage-main">
           <div className="usage-inner">
-            <div className="u-topbar">
-              <button className="s-btn-ghost" style={{ padding:'5px 10px',fontSize:12 }} onClick={() => navigate('/hint')}>← Questions</button>
-            </div>
 
             <h1 style={{ fontSize:20,fontWeight:600,color:'var(--text-primary)',letterSpacing:'-0.02em',marginBottom:4 }}>Usage</h1>
             <p style={{ fontSize:13,color:'var(--text-tertiary)',marginBottom:28 }}>Your free allowance and what you have used.</p>

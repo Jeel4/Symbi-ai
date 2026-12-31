@@ -9,7 +9,6 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import Logo from '../components/Logo';
 import Sidebar from '../components/Sidebar';
 import '../design-system.css';
 
@@ -267,8 +266,6 @@ export default function HintGenerator({ user, setUser, conversation, setConversa
         .user-name { font-size: 13px; color: var(--text-primary); font-weight: 500; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         @media (max-width: 768px) { .sidebar { display: none; } }
         .main-area { flex: 1; display: flex; flex-direction: column; overflow: hidden; background: var(--bg-base); }
-        .topbar { display: none; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--border-subtle); }
-        @media (max-width: 768px) { .topbar { display: flex; } }
         .feed { flex: 1; overflow-y: auto; padding: 0 0 40px; display: flex; flex-direction: column; }
         .empty-state { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px 24px; text-align: center; animation: fadeIn 0.5s ease both; }
         .empty-icon { width: 48px; height: 48px; border-radius: 12px; background: var(--accent-dim); border: 1px solid rgba(232,197,71,0.2); display: flex; align-items: center; justify-content: center; font-size: 22px; margin-bottom: 16px; }
@@ -330,20 +327,6 @@ export default function HintGenerator({ user, setUser, conversation, setConversa
         {/* MAIN */}
         <div className="main-area">
 
-          {/* Mobile topbar */}
-          <div className="topbar">
-            <Logo size="sm" />
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button className="s-btn-ghost" style={{ padding: '5px 10px', fontSize: 12 }}
-                onClick={() => navigate('/metrics')}>Stats</button>
-              <button className="s-btn-ghost" style={{ padding: '5px 10px', fontSize: 12 }}
-                onClick={() => navigate('/usage')}>Usage</button>
-              <button className="s-btn-ghost" style={{ padding: '5px 10px', fontSize: 12 }}
-                onClick={() => navigate('/profile')}>Profile</button>
-              <button className="s-btn-danger" style={{ padding: '5px 10px' }}
-                onClick={() => { setUser(null); navigate('/'); }}>Out</button>
-            </div>
-          </div>
 
           {/* Feed */}
           <div className="feed">

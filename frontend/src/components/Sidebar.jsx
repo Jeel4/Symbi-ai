@@ -2,8 +2,13 @@
 // Sidebar.jsx — Shared sidebar
 // Used by every signed-in page. Shows navigation, the user's past sessions
 // (a history list, like a chat app's), and the account box, which opens the
-// Profile page. A button at the top closes the sidebar down to a narrow rail
-// and opens it again; the choice is remembered in the browser.
+// Profile page.
+//
+// Desktop: sits beside the page. A button at the top closes it down to a
+//          narrow rail and opens it again; the choice is remembered.
+// Phones:  a top bar with a menu button on the left. The button slides the
+//          same sidebar in over the page; it closes when something is picked,
+//          when the dimmed background is tapped, or on Escape.
 // =============================================================================
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -17,13 +22,25 @@ const NAV_ITEMS = [
   { label: 'Usage',          icon: '◔', path: '/usage' },
 ];
 
-const STORAGE_KEY_SIDEBAR = 'symbi_sidebar';   // 'closed' when collapsed
+const STORAGE_KEY_SIDEBAR = 'symbi_sidebar';   // 'closed' when collapsed (desktop only)
+const MOBILE_QUERY        = '(max-width: 768px)';
 
-// The open/close button. Two vertical bars with one filled: a side panel.
-function ToggleButton({ collapsed, onClick }) {
-  const label = collapsed ? 'Open sidebar' : 'Close sidebar';
+// True on small screens; updates if the window is resized or the phone rotated.
+function useIsMobile() {
+  const [isMobile, setIsMobile] = useState(() => window.matchMedia(MOBILE_QUERY).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(MOBILE_QUERY);
+    const onChange = e => setIsMobile(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+  return isMobile;
+}
+
+// The open/close button: a small side-panel icon.
+function ToggleButton({ open, onClick, label }) {
   return (
-    <button onClick={onClick} aria-label={label} title={label} aria-expanded={!collapsed}
+    <button onClick={onClick} aria-label={label} title={label} aria-expanded={open}
       style={{
         width: 30, height: 30, flexShrink: 0, cursor: 'pointer',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -36,7 +53,7 @@ function ToggleButton({ collapsed, onClick }) {
     >
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
         <rect x="1.5" y="2.5" width="13" height="11" rx="2" stroke="currentColor" strokeWidth="1.3" />
-        <rect x="1.5" y="2.5" width="4.5" height="11" rx="2" fill="currentColor" opacity={collapsed ? 0.25 : 0.7} />
+        <rect x="1.5" y="2.5" width="4.5" height="11" rx="2" fill="currentColor" opacity={open ? 0.7 : 0.25} />
       </svg>
     </button>
   );
@@ -58,6 +75,15 @@ function Avatar({ user, size = 26 }) {
   );
 }
 
+// Layout rules shared by every page that uses the sidebar. On phones each
+// page's shell stacks top to bottom, so the top bar sits above the content.
+const SHARED_CSS = `
+  @media (max-width: 768px) {
+    .app-shell, .metrics-shell, .profile-shell, .usage-shell { flex-direction: column !important; }
+    .main-area, .metrics-main, .profile-main, .usage-main { min-height: 0; }
+  }
+`;
+
 // Props:
 //   user, setUser       — auth
 //   history             — { version, activeSessionId, openSession, newQuestion }
@@ -68,6 +94,8 @@ export default function Sidebar({ user, setUser, history }) {
   const [collapsed, setCollapsed] = useState(() => {
     try { return localStorage.getItem(STORAGE_KEY_SIDEBAR) === 'closed'; } catch { return false; }
   });
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const isMobile = useIsMobile();
   const navigate = useNavigate();
   const location = useLocation();
   const version  = history?.version;
@@ -82,51 +110,41 @@ export default function Sidebar({ user, setUser, history }) {
     return () => { cancelled = true; };
   }, [user?.token, version]);
 
-  const toggle = () => {
+  // Phones: Escape closes the slide-out, and the page behind it does not scroll.
+  useEffect(() => {
+    if (!isMobile || !mobileOpen) return;
+    const onKey = e => { if (e.key === 'Escape') setMobileOpen(false); };
+    document.addEventListener('keydown', onKey);
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = previous; };
+  }, [isMobile, mobileOpen]);
+
+  const toggleCollapsed = () => {
     setCollapsed(c => {
       try { localStorage.setItem(STORAGE_KEY_SIDEBAR, c ? 'open' : 'closed'); } catch {}
       return !c;
     });
   };
+
+  // Every action in the sidebar also closes the slide-out on phones.
+  const go          = path => { setMobileOpen(false); navigate(path); };
+  const openSession = id   => { setMobileOpen(false); history?.openSession?.(id, navigate); };
+  const newQuestion = ()   => { setMobileOpen(false); history?.newQuestion?.(navigate); };
+  const signOut     = ()   => { setMobileOpen(false); setUser(null); navigate('/'); };
+
   const onProfile = location.pathname === '/profile';
+  const hoverOn   = e => { e.currentTarget.style.background = 'var(--bg-elevated)'; e.currentTarget.style.color = 'var(--text-primary)'; };
+  const hoverOff  = e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--text-secondary)'; };
 
-  // Collapsed: a narrow rail with just the open button and the account avatar.
-  if (collapsed) {
-    return (
-      <aside className="shared-sidebar" style={{
-        width: 52, flexShrink: 0,
-        borderRight: '1px solid var(--border-subtle)',
-        display: 'flex', flexDirection: 'column', alignItems: 'center',
-        background: 'var(--bg-base)', height: '100vh', padding: '18px 0 14px',
-      }}>
-        <style>{`@media (max-width: 768px) { .shared-sidebar { display: none !important; } }`}</style>
-        <ToggleButton collapsed onClick={toggle} />
-        <div style={{ marginTop: 'auto', cursor: 'pointer' }} title={`${user?.username || ''} — Profile`}
-          role="link" tabIndex={0} aria-label="Profile"
-          onClick={() => navigate('/profile')}
-          onKeyDown={e => { if (e.key === 'Enter') navigate('/profile'); }}>
-          <Avatar user={user} size={28} />
-        </div>
-      </aside>
-    );
-  }
-
-  const hoverOn  = e => { e.currentTarget.style.background = 'var(--bg-elevated)'; e.currentTarget.style.color = 'var(--text-primary)'; };
-  const hoverOff = e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--text-secondary)'; };
-
-  return (
-    <aside className="shared-sidebar" style={{
-      width: 240, flexShrink: 0,
-      borderRight: '1px solid var(--border-subtle)',
-      display: 'flex', flexDirection: 'column',
-      background: 'var(--bg-base)', height: '100vh',
-    }}>
-      <style>{`@media (max-width: 768px) { .shared-sidebar { display: none !important; } }`}</style>
-
+  // The full sidebar content, used beside the page on desktop and inside the
+  // slide-out on phones. `onToggle` is what the button in its header does.
+  const content = (onToggle, toggleLabel) => (
+    <>
       {/* Logo + close button */}
       <div style={{ padding: '16px 12px 14px 20px', borderBottom: '1px solid var(--border-subtle)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <Logo size="md" />
-        <ToggleButton collapsed={false} onClick={toggle} />
+        <ToggleButton open onClick={onToggle} label={toggleLabel} />
       </div>
 
       {/* Nav */}
@@ -134,7 +152,7 @@ export default function Sidebar({ user, setUser, history }) {
         {NAV_ITEMS.map(item => {
           const active = location.pathname === item.path;
           return (
-            <div key={item.path} onClick={() => navigate(item.path)}
+            <div key={item.path} onClick={() => go(item.path)}
               style={{
                 display: 'flex', alignItems: 'center', gap: 9,
                 padding: '7px 10px', borderRadius: 'var(--radius-sm)',
@@ -160,8 +178,7 @@ export default function Sidebar({ user, setUser, history }) {
           <p style={{ fontSize: 10, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-tertiary)', margin: 0 }}>
             History
           </p>
-          <button className="s-btn-ghost" style={{ padding: '2px 8px', fontSize: 11 }}
-            onClick={() => history?.newQuestion?.(navigate)}>
+          <button className="s-btn-ghost" style={{ padding: '2px 8px', fontSize: 11 }} onClick={newQuestion}>
             + New
           </button>
         </div>
@@ -175,7 +192,7 @@ export default function Sidebar({ user, setUser, history }) {
             const active = s.session_id === history?.activeSessionId && location.pathname === '/hint';
             return (
               <div key={s.session_id}
-                onClick={() => history?.openSession?.(s.session_id, navigate)}
+                onClick={() => openSession(s.session_id)}
                 title={s.question}
                 style={{
                   padding: '7px 10px', borderRadius: 'var(--radius-sm)',
@@ -212,8 +229,8 @@ export default function Sidebar({ user, setUser, history }) {
             background: onProfile ? 'var(--accent-muted)' : 'var(--bg-elevated)',
             border: onProfile ? '1px solid rgba(232,197,71,0.15)' : '1px solid transparent',
           }}
-          onClick={() => navigate('/profile')}
-          onKeyDown={e => { if (e.key === 'Enter') navigate('/profile'); }}
+          onClick={() => go('/profile')}
+          onKeyDown={e => { if (e.key === 'Enter') go('/profile'); }}
           onMouseEnter={e => { if (!onProfile) e.currentTarget.style.borderColor = 'var(--border-default)'; }}
           onMouseLeave={e => { if (!onProfile) e.currentTarget.style.borderColor = 'transparent'; }}
         >
@@ -226,11 +243,86 @@ export default function Sidebar({ user, setUser, history }) {
           </div>
           <span aria-hidden="true" style={{ color: 'var(--text-tertiary)', fontSize: 14 }}>›</span>
         </div>
-        <button className="s-btn-danger" style={{ width: '100%', justifyContent: 'center' }}
-          onClick={() => { setUser(null); navigate('/'); }}>
+        <button className="s-btn-danger" style={{ width: '100%', justifyContent: 'center' }} onClick={signOut}>
           Sign out
         </button>
       </div>
+    </>
+  );
+
+  // ── Phones: top bar + slide-out ────────────────────────────────────────────
+  if (isMobile) {
+    return (
+      <>
+        <style>{SHARED_CSS}</style>
+
+        <header className="mobile-topbar" style={{
+          display: 'flex', alignItems: 'center', gap: 12, flexShrink: 0,
+          padding: '10px 14px', borderBottom: '1px solid var(--border-subtle)',
+          background: 'var(--bg-base)', position: 'relative', zIndex: 2,
+        }}>
+          <ToggleButton open={mobileOpen} onClick={() => setMobileOpen(o => !o)} label={mobileOpen ? 'Close menu' : 'Open menu'} />
+          <Logo size="sm" />
+        </header>
+
+        {/* Dimmed background: tap to close */}
+        <div onClick={() => setMobileOpen(false)} aria-hidden="true"
+          style={{
+            position: 'fixed', inset: 0, zIndex: 40,
+            background: 'rgba(0,0,0,0.55)',
+            opacity: mobileOpen ? 1 : 0,
+            pointerEvents: mobileOpen ? 'auto' : 'none',
+            transition: 'opacity 0.2s ease',
+          }} />
+
+        <aside className="shared-sidebar" aria-label="Menu" aria-hidden={!mobileOpen}
+          style={{
+            position: 'fixed', top: 0, left: 0, bottom: 0, zIndex: 50,
+            width: 'min(280px, 84vw)',
+            display: 'flex', flexDirection: 'column',
+            background: 'var(--bg-base)', borderRight: '1px solid var(--border-subtle)',
+            transform: mobileOpen ? 'translateX(0)' : 'translateX(-100%)',
+            visibility: mobileOpen ? 'visible' : 'hidden',
+            transition: 'transform 0.22s ease, visibility 0.22s',
+            boxShadow: mobileOpen ? '8px 0 24px rgba(0,0,0,0.4)' : 'none',
+          }}>
+          {content(() => setMobileOpen(false), 'Close menu')}
+        </aside>
+      </>
+    );
+  }
+
+  // ── Desktop, collapsed: a narrow rail ──────────────────────────────────────
+  if (collapsed) {
+    return (
+      <aside className="shared-sidebar" style={{
+        width: 52, flexShrink: 0,
+        borderRight: '1px solid var(--border-subtle)',
+        display: 'flex', flexDirection: 'column', alignItems: 'center',
+        background: 'var(--bg-base)', height: '100vh', padding: '18px 0 14px',
+      }}>
+        <style>{SHARED_CSS}</style>
+        <ToggleButton open={false} onClick={toggleCollapsed} label="Open sidebar" />
+        <div style={{ marginTop: 'auto', cursor: 'pointer' }} title={`${user?.username || ''} — Profile`}
+          role="link" tabIndex={0} aria-label="Profile"
+          onClick={() => navigate('/profile')}
+          onKeyDown={e => { if (e.key === 'Enter') navigate('/profile'); }}>
+          <Avatar user={user} size={28} />
+        </div>
+      </aside>
+    );
+  }
+
+  // ── Desktop, open ──────────────────────────────────────────────────────────
+  return (
+    <aside className="shared-sidebar" style={{
+      width: 240, flexShrink: 0,
+      borderRight: '1px solid var(--border-subtle)',
+      display: 'flex', flexDirection: 'column',
+      background: 'var(--bg-base)', height: '100vh',
+    }}>
+      <style>{SHARED_CSS}</style>
+      {content(toggleCollapsed, 'Close sidebar')}
     </aside>
   );
 }
