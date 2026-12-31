@@ -30,7 +30,9 @@
 import os
 import time
 import logging
+from dataclasses import dataclass
 from typing import TypedDict, Literal
+import groq
 from langchain_groq import ChatGroq
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
@@ -115,10 +117,28 @@ _parser = StrOutputParser()
 # ── LCEL Chains ───────────────────────────────────────────────────────────────
 def _build_chain(prompt: ChatPromptTemplate, llm: ChatGroq):
     """
-    Builds a simple LCEL chain: prompt | llm | parser
+    Builds a simple LCEL chain: prompt | llm
     The | operator is LangChain's pipe — output of left feeds into right.
+    The model's message is returned whole (not parsed to a plain string),
+    because it also carries the token counts for the request.
     """
-    return prompt | llm | _parser
+    return prompt | llm
+
+
+@dataclass
+class HintResult:
+    """What one hint request produced."""
+    text:             str  = ""     # "" if every model failed
+    response_time_ms: int  = 0
+    tokens_in:        int  = 0      # tokens sent: instructions, question, code, earlier hints
+    tokens_out:       int  = 0      # tokens received, including the model's reasoning
+    model:            str  = ""
+    rate_limited:     bool = False  # every model refused because the Groq allowance is used up
+    retry_after:      int  = 0      # seconds until Groq says to try again, if it said
+
+    @property
+    def tokens_total(self) -> int:
+        return self.tokens_in + self.tokens_out
 
 
 def generate_hint_with_chain(
@@ -127,11 +147,11 @@ def generate_hint_with_chain(
     hint_number: int,
     want_direct_answer: bool = False,
     previous_hint: str = "",
-) -> tuple[str, int]:
+) -> HintResult:
     """
     Generates a hint using LangChain LCEL chain with timing and fallback.
 
-    Returns (hint_text, response_time_ms). hint_text is "" if every model failed.
+    Returns a HintResult. Its text is "" if every model failed.
 
     WHY FALLBACK:
     If the primary 70B model fails (overloaded, rate-limited), we automatically
@@ -148,22 +168,42 @@ def generate_hint_with_chain(
         "previous_hint": previous_hint or "None",
     }
 
-    for model_name in [PRIMARY_MODEL, FALLBACK_MODEL]:
+    models       = [PRIMARY_MODEL, FALLBACK_MODEL]
+    rate_limited = 0
+    retry_after  = 0
+
+    for model_name in models:
         try:
             start = time.time()
             llm   = _make_llm(model_name, max_tokens=max_tokens)
             chain = _build_chain(prompt, llm)
-            result = chain.invoke(inputs)
+            message = chain.invoke(inputs)
             elapsed_ms = int((time.time() - start) * 1000)
+            usage = getattr(message, "usage_metadata", None) or {}
             logger.info(f"LangChain chain: {model_name} responded in {elapsed_ms}ms")
-            return result.strip(), elapsed_ms
+            return HintResult(
+                text=_parser.invoke(message).strip(),
+                response_time_ms=elapsed_ms,
+                tokens_in=int(usage.get("input_tokens") or 0),
+                tokens_out=int(usage.get("output_tokens") or 0),
+                model=model_name,
+            )
+        except groq.RateLimitError as e:
+            # Groq's allowance for this model is used up for now.
+            rate_limited += 1
+            try:
+                retry_after = max(retry_after, int(float(e.response.headers.get("retry-after", 0))))
+            except (AttributeError, TypeError, ValueError):
+                pass
+            logger.error(f"Chain rate limited on {model_name}: {e}")
+            continue
         except Exception as e:
             logger.error(f"Chain failed with {model_name}: {e}")
             continue
 
     # Both models failed. Return an empty hint so the caller can report the
     # failure instead of saving an error message as if it were a real hint.
-    return "", 0
+    return HintResult(rate_limited=(rate_limited == len(models)), retry_after=retry_after)
 
 
 # ── LangGraph: Progressive Hint State Machine ─────────────────────────────────
@@ -195,6 +235,7 @@ class HintState(TypedDict):
     hints_generated:   list[str]  # All hints generated so far
     current_hint:      str        # The hint just generated in this step
     response_time_ms:  int
+    result:            HintResult | None   # Full outcome of this step, with token counts
     done:              bool       # True when we should stop
 
 
@@ -210,18 +251,20 @@ def hint_node(state: HintState) -> HintState:
         for i, text in enumerate(state["hints_generated"], start=1)
     )
 
-    hint_text, elapsed = generate_hint_with_chain(
+    result = generate_hint_with_chain(
         question=state["question"],
         code=state["code"],
         hint_number=state["hint_number"],
         want_direct_answer=state["want_direct_answer"],
         previous_hint=previous,
     )
+    hint_text = result.text
 
     return {
         **state,
         "current_hint":      hint_text,
-        "response_time_ms":  elapsed,
+        "response_time_ms":  result.response_time_ms,
+        "result":            result,
         "hints_generated":   state["hints_generated"] + ([hint_text] if hint_text else []),
         "done":              True,  # We generate one hint per invocation
     }
@@ -269,11 +312,12 @@ def run_hint_graph(
     hint_number: int,
     want_direct_answer: bool = False,
     previous_hints: list[str] | None = None,
-) -> tuple[str, int]:
+) -> HintResult:
     """
     Public API: runs the LangGraph hint state machine.
     previous_hints: the hints already given in this session, oldest first.
-    Returns (hint_text, response_time_ms).
+    Returns a HintResult: the text, timing and token counts. Its text is ""
+    if the AI call failed.
     """
     initial_state: HintState = {
         "question":           question,
@@ -284,8 +328,9 @@ def run_hint_graph(
         "hints_generated":    list(previous_hints or []),
         "current_hint":       "",
         "response_time_ms":   0,
+        "result":             None,
         "done":               False,
     }
 
-    result = hint_graph.invoke(initial_state)
-    return result["current_hint"], result["response_time_ms"]
+    final_state = hint_graph.invoke(initial_state)
+    return final_state["result"] or HintResult()

@@ -52,6 +52,8 @@ def _add_missing_columns(db) -> None:
     wanted = [
         # (table, column, SQL type)
         ('users', 'avatar_url', 'TEXT'),
+        ('hints', 'tokens_in',  'INTEGER'),
+        ('hints', 'tokens_out', 'INTEGER'),
     ]
     for table, column, sql_type in wanted:
         existing = {c['name'] for c in inspect(db.engine).get_columns(table)}
