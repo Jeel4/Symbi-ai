@@ -84,6 +84,7 @@ The app records each session, lets students rate every hint, and shows the resul
 
 ```
 symbi-ai/
+├── .githooks/pre-push            # Runs every test before a push
 ├── render.yaml                   # Render deployment config (backend)
 ├── README.md
 ├── LICENSE
@@ -94,6 +95,8 @@ symbi-ai/
 │   ├── rate_limiter.py           # Sliding window rate limiter
 │   ├── usage.py                  # Free-tier limits: sessions per window, tokens per session
 │   ├── requirements.txt          # Pinned dependency versions
+│   ├── requirements-dev.txt      # Extra packages for running the tests
+│   ├── tests/                    # pytest suite
 │   ├── .env.example              # Copy to .env and fill in
 │   ├── migrations/               # Flask-Migrate configuration (no versions yet)
 │   ├── ai/
@@ -182,6 +185,42 @@ On Render the app refuses to start without `JWT_SECRET_KEY` and `DATABASE_URL`. 
 
 ---
 
+## Tests
+
+Both halves have automated tests. None of them need a Groq key, a network connection or a database: the backend tests use an empty in-memory database and a fake AI, and the frontend tests use a fake backend.
+
+**Backend** (pytest, 183 tests)
+
+```bash
+cd backend
+pip install -r requirements.txt -r requirements-dev.txt
+pytest
+```
+
+**Frontend** (Jest and React Testing Library, 98 tests)
+
+```bash
+cd frontend
+npm install
+npm test
+```
+
+### Pre-push hook
+
+The repository includes a Git hook that runs every test, and a frontend build, before each push. If anything fails, the push is stopped.
+
+Turn it on once per clone:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+A push then takes a couple of minutes longer. To skip the hook for one push, use `git push --no-verify`.
+
+The hook tests the files as they are on disk, including changes you have not committed.
+
+---
+
 ## Deployment
 
 - **Vercel** builds the `frontend` folder on every push to `main`.
@@ -242,7 +281,8 @@ There are no migration files. Tables are created at startup, and a column added 
 - Login tokens are kept in `localStorage`, which scripts on the page can read.
 - A login token stays valid for up to 24 hours after its account is deleted, although requests with it fail.
 - There is no email verification or password reset by email.
-- There are no automated tests yet.
+- The tests run on SQLite, not PostgreSQL, so they do not catch database-specific problems.
+- The frontend tests do not cover choosing and resizing a profile picture, which needs a real browser.
 - Groq's free tier allows a limited number of requests per day for each model. The app tracks what Groq reports and pauses new sessions when little is left, but that count is kept in memory and starts unknown after a restart.
 - The sidebar, and so the history list, is hidden on phones.
 - Admins learn of a new request only by opening the Usage page; there is no email notification.
