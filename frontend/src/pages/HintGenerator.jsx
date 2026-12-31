@@ -145,6 +145,9 @@ export default function HintGenerator({ user, setUser, conversation, setConversa
   // showCode: code panel toggle — fine to reset
   const [loading, setLoading]   = useState(false);
   const [error, setError]       = useState('');
+  // Set when the server refuses a request because a usage limit was reached,
+  // so the error can point to the Usage page.
+  const [limitHit, setLimitHit] = useState(false);
   const [showCode, setShowCode] = useState(false);
 
   // sessionIdRef lives in App.jsx with the hints, so navigating away and
@@ -207,7 +210,7 @@ export default function HintGenerator({ user, setUser, conversation, setConversa
 
   const getHint = async (wantDirectAnswer = false) => {
     try {
-      setLoading(true); setError('');
+      setLoading(true); setError(''); setLimitHit(false);
       const res = await fetch(`${API_URL}/api/get_hint`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${user.token}` },
@@ -221,7 +224,10 @@ export default function HintGenerator({ user, setUser, conversation, setConversa
       if (res.status === 401) { setUser(null); navigate('/'); return; }
       if (res.status === 429) { const d = await res.json(); setError(d.error || 'Rate limited.'); return; }
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to get hint');
+      if (!res.ok) {
+        setLimitHit(data.code === 'session_limit' || data.code === 'session_token_cap');
+        throw new Error(data.error || 'Failed to get hint');
+      }
       history?.refresh?.();   // the session list in the sidebar has changed
       if (wantDirectAnswer) {
         setDirectAnswer(data.hint);
@@ -235,6 +241,14 @@ export default function HintGenerator({ user, setUser, conversation, setConversa
   };
 
   const isEmpty = hints.length === 0 && !directAnswer && !loading;
+
+  // Shown inside the error bar when a usage limit was reached.
+  const usageLink = limitHit ? (
+    <button className="s-btn-ghost" style={{ marginLeft: 'auto', padding: '3px 10px', fontSize: 12, flexShrink: 0 }}
+      onClick={() => navigate('/usage')}>
+      Open Usage
+    </button>
+  ) : null;
 
   return (
     <>
@@ -323,6 +337,8 @@ export default function HintGenerator({ user, setUser, conversation, setConversa
               <button className="s-btn-ghost" style={{ padding: '5px 10px', fontSize: 12 }}
                 onClick={() => navigate('/metrics')}>Stats</button>
               <button className="s-btn-ghost" style={{ padding: '5px 10px', fontSize: 12 }}
+                onClick={() => navigate('/usage')}>Usage</button>
+              <button className="s-btn-ghost" style={{ padding: '5px 10px', fontSize: 12 }}
                 onClick={() => navigate('/profile')}>Profile</button>
               <button className="s-btn-danger" style={{ padding: '5px 10px' }}
                 onClick={() => { setUser(null); navigate('/'); }}>Out</button>
@@ -342,7 +358,7 @@ export default function HintGenerator({ user, setUser, conversation, setConversa
               </div>
             ) : (
               <div className="feed-inner">
-                {error && <div className="error-bar"><span>⚠</span>{error}</div>}
+                {error && <div className="error-bar"><span>⚠</span>{error}{usageLink}</div>}
                 {hints.map((h, i) => (
                   <HintCard key={h.hint_id || i} hint={h} index={i} onRate={submitRating} />
                 ))}
@@ -387,7 +403,7 @@ export default function HintGenerator({ user, setUser, conversation, setConversa
           <div className="input-dock">
             <div className="dock-inner">
               {error && isEmpty && (
-                <div className="error-bar" style={{ marginBottom: 10 }}><span>⚠</span>{error}</div>
+                <div className="error-bar" style={{ marginBottom: 10 }}><span>⚠</span>{error}{usageLink}</div>
               )}
               <div className="dock-box">
                 <textarea
@@ -408,7 +424,7 @@ export default function HintGenerator({ user, setUser, conversation, setConversa
                     value={code}
                     onChange={e => setCode(e.target.value)}
                     placeholder="// Paste your code here (optional)"
-                    maxLength={10000}
+                    maxLength={2000}
                     rows={5}
                   />
                 </div>

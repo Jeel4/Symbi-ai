@@ -12,5 +12,7 @@ services:
         sync: false
       - key: DATABASE_URL
         sync: false
+      - key: ADMIN_EMAILS
+        sync: false
       - key: FLASK_DEBUG
         value: "False"

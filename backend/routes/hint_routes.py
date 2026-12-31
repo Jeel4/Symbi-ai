@@ -4,10 +4,11 @@
 import time
 import logging
 from flask import Blueprint, request, jsonify, session
-from models import db, Hint, Session, HintRating
+from models import db, User, Hint, Session, HintRating
 from auth import require_auth
 from rate_limiter import check_rate_limit, get_client_ip, HINT_LIMIT, HINT_WINDOW
-from ai.chain import run_hint_graph
+from ai.chain import run_hint_graph, groq_capacity
+import usage
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +31,7 @@ def get_hint():
 
     data               = request.json or {}
     question           = data.get('question', '').strip()[:2000]
-    code               = data.get('code_context', '').strip()[:10000]
+    code               = data.get('code_context', '').strip()[:usage.CODE_MAX_CHARS]
     want_direct_answer = bool(data.get('want_direct_answer', False))
     session_id         = data.get('session_id') or \
                          f"{request.current_user}_{int(time.time())}"
@@ -38,6 +39,41 @@ def get_hint():
 
     if not question:
         return jsonify({'error': 'Question is required'}), 400
+
+    # ── Free-tier limits (see usage.py) ───────────────────────────────────────
+    user = User.query.filter_by(username=username).first()
+    if not user:
+        return jsonify({'error': 'User not found'}), 404
+
+    existing_session = Session.query.filter_by(session_id=session_id, username=username).first()
+    session_source   = None   # set when this request starts a new session
+
+    if existing_session:
+        # The request that crosses the cap was allowed to finish; this one is not.
+        if usage.session_tokens(username, session_id) >= usage.SESSION_TOKEN_CAP:
+            return jsonify({
+                'error': f'This session has used its {usage.SESSION_TOKEN_CAP:,} tokens. '
+                         'Start a new question to continue.',
+                'code':  'session_token_cap',
+            }), 403
+    else:
+        allowance = usage.allowance(user)
+        if allowance['sessions_left'] <= 0:
+            return jsonify({
+                'error': 'You have used your free sessions for now. '
+                         'Open the Usage page to see when the next one is ready or to request more.',
+                'code':  'session_limit',
+                'next_free_in_seconds': allowance['next_free_in_seconds'],
+            }), 403
+        # Do not start a session the AI provider could not finish.
+        capacity = groq_capacity()
+        if capacity.get('known') and capacity['requests_left'] < usage.REQUESTS_PER_SESSION:
+            return jsonify({
+                'error': 'The free AI allowance is nearly used up for now, so new sessions '
+                         'are paused. Please try again later.',
+                'code':  'capacity',
+            }), 503
+        session_source = 'free' if allowance['free_left'] > 0 else 'granted'
 
     # The hints already given in this session. The server works out the hint
     # number from these rather than trusting the number the client sends.
@@ -73,6 +109,14 @@ def get_hint():
     hint_text, response_time_ms = result.text, result.response_time_ms
 
     if not hint_text:
+        if result.rate_limited:
+            minutes = max(1, round(result.retry_after / 60)) if result.retry_after else None
+            wait    = f' Try again in about {minutes} minute{"s" if minutes != 1 else ""}.' if minutes else ' Please try again later.'
+            return jsonify({
+                'error': 'The free AI allowance is used up for now.' + wait,
+                'code':  'capacity',
+                'retry_after': result.retry_after,
+            }), 503
         return jsonify({'error': 'AI service unavailable. Please try again.'}), 503
 
     # ORM: save hint
@@ -90,14 +134,19 @@ def get_hint():
     db.session.add(hint)
 
     # ORM: upsert session
-    session = Session.query.filter_by(session_id=session_id).first()
+    session = existing_session
     if not session:
         session = Session(
             session_id=session_id,
             username=username,
             question=question,
+            source=session_source or 'free',
         )
         db.session.add(session)
+        # A session paid for with an extra session uses one up. This happens
+        # only now, after the AI replied, so a failed request costs nothing.
+        if session_source == 'granted':
+            user.extra_sessions = max(0, (user.extra_sessions or 0) - 1)
 
     session.total_hints        = (session.total_hints or 0) + 1
     session.ended_at           = time.time()
@@ -114,6 +163,8 @@ def get_hint():
         'session_id':               session_id,
         'response_time_ms':         response_time_ms,
         'tokens_used':              result.tokens_total,
+        'session_tokens':           usage.session_tokens(username, session_id),
+        'session_token_cap':        usage.SESSION_TOKEN_CAP,
         'show_direct_answer_option': hint_number >= MAX_HINTS and not want_direct_answer,
     })
 

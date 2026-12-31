@@ -12,6 +12,7 @@ const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000';
 const NAV_ITEMS = [
   { label: 'Ask a question', icon: '◈', path: '/hint' },
   { label: 'My stats',       icon: '◻', path: '/metrics' },
+  { label: 'Usage',          icon: '◔', path: '/usage' },
   { label: 'Profile',        icon: '○', path: '/profile' },
 ];
 

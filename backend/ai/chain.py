@@ -32,7 +32,9 @@ import time
 import logging
 from dataclasses import dataclass
 from typing import TypedDict, Literal
+import re
 import groq
+import httpx
 from langchain_groq import ChatGroq
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
@@ -52,6 +54,69 @@ HINT_MAX_TOKENS   = 700
 ANSWER_MAX_TOKENS = 1500
 
 
+# ── Groq's own allowance ──────────────────────────────────────────────────────
+# Groq limits each model to a number of requests per day and tells us, in the
+# headers of every reply, how many are left and how long until the allowance
+# is full again. We remember the latest values per model so the app can avoid
+# starting a session it could not finish. The allowance refills steadily, so a
+# value seen a while ago is a safe (low) estimate.
+#
+# Kept in memory: it starts empty after a restart, which just means "unknown".
+
+_capacity: dict[str, dict] = {}
+
+_DURATION_PART = re.compile(r'(\d+(?:\.\d+)?)(ms|h|m|s)')
+_UNIT_SECONDS  = {'h': 3600, 'm': 60, 's': 1, 'ms': 0.001}
+
+
+def _parse_duration(text: str) -> float:
+    """Turns Groq's '4h48m0s', '14m24s' or '547ms' into seconds."""
+    return sum(float(n) * _UNIT_SECONDS[u] for n, u in _DURATION_PART.findall(text or ''))
+
+
+def _record_capacity(response: httpx.Response) -> None:
+    """httpx hook: runs on every reply from Groq and notes the request allowance."""
+    try:
+        headers = response.headers
+        if 'x-ratelimit-limit-requests' not in headers:
+            return
+        body  = response.request.content or b''
+        match = re.search(rb'"model"\s*:\s*"([^"]+)"', body)
+        if not match:
+            return
+        _capacity[match.group(1).decode()] = {
+            'limit':         int(headers['x-ratelimit-limit-requests']),
+            'remaining':     int(headers.get('x-ratelimit-remaining-requests', 0)),
+            'reset_seconds': _parse_duration(headers.get('x-ratelimit-reset-requests', '')),
+            'seen_at':       time.time(),
+        }
+    except Exception:
+        # Never let bookkeeping break a hint request.
+        pass
+
+
+_http_client = httpx.Client(event_hooks={'response': [_record_capacity]}, timeout=60)
+
+
+def groq_capacity() -> dict:
+    """
+    Best current estimate of Groq requests left across both models.
+    Returns {'known': False} until a reply from Groq has been seen.
+    """
+    if not _capacity:
+        return {'known': False}
+    now, remaining, limit = time.time(), 0, 0
+    for model in (PRIMARY_MODEL, FALLBACK_MODEL):
+        seen = _capacity.get(model)
+        if not seen:
+            continue
+        # The allowance refills evenly: `limit` requests come back per day.
+        refilled = int((now - seen['seen_at']) * seen['limit'] / 86400)
+        remaining += min(seen['limit'], seen['remaining'] + refilled)
+        limit     += seen['limit']
+    return {'known': limit > 0, 'requests_left': remaining, 'requests_limit': limit}
+
+
 def _make_llm(model: str, temperature: float = 0.7,
               max_tokens: int = HINT_MAX_TOKENS) -> ChatGroq:
     return ChatGroq(
@@ -59,6 +124,7 @@ def _make_llm(model: str, temperature: float = 0.7,
         temperature=temperature,
         max_tokens=max_tokens,
         api_key=os.environ.get("GROQ_API_KEY"),
+        http_client=_http_client,
     )
 
 PRIMARY_MODEL  = "openai/gpt-oss-120b"
