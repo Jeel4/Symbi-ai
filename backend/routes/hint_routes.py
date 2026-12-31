@@ -62,13 +62,15 @@ def get_hint():
         hint_number = len(earlier_hints) + 1
 
     # Run LangGraph hint state machine
-    hint_text, response_time_ms = run_hint_graph(
+    result = run_hint_graph(
         question=question,
         code=code,
         hint_number=hint_number,
         want_direct_answer=want_direct_answer,
         previous_hints=[h.hint_text for h in earlier_hints],
     )
+
+    hint_text, response_time_ms = result.text, result.response_time_ms
 
     if not hint_text:
         return jsonify({'error': 'AI service unavailable. Please try again.'}), 503
@@ -82,6 +84,8 @@ def get_hint():
         hint_text=hint_text,
         code_context=code,
         response_time_ms=response_time_ms,
+        tokens_in=result.tokens_in,
+        tokens_out=result.tokens_out,
     )
     db.session.add(hint)
 
@@ -109,6 +113,7 @@ def get_hint():
         'hint_id':                  hint.id,
         'session_id':               session_id,
         'response_time_ms':         response_time_ms,
+        'tokens_used':              result.tokens_total,
         'show_direct_answer_option': hint_number >= MAX_HINTS and not want_direct_answer,
     })
 

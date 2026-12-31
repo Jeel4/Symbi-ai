@@ -33,6 +33,11 @@ class Hint(db.Model):
     timestamp        = db.Column(db.Float, default=lambda: datetime.now(timezone.utc).timestamp())
     code_context     = db.Column(db.Text)
     response_time_ms = db.Column(db.Integer)
+    # Tokens this request used, as reported by the AI provider.
+    # tokens_in: what was sent (instructions, question, code, earlier hints).
+    # tokens_out: what came back, including the model's reasoning.
+    tokens_in        = db.Column(db.Integer)
+    tokens_out       = db.Column(db.Integer)
     user    = db.relationship('User', back_populates='hints')
     ratings = db.relationship('HintRating', back_populates='hint', cascade='all, delete-orphan')
 
