@@ -5,7 +5,7 @@
 // =============================================================================
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import Logo from '../components/Logo';
+import Sidebar from '../components/Sidebar';
 import '../design-system.css';
 
 const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000';
@@ -86,7 +86,7 @@ function SessionRow({ s, i }) {
   );
 }
 
-export default function MetricsDashboard({ user, setUser }) {
+export default function MetricsDashboard({ user, setUser, history }) {
   const [metrics, setMetrics] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError]     = useState('');
@@ -193,66 +193,7 @@ export default function MetricsDashboard({ user, setUser }) {
       <div className="metrics-shell">
 
         {/* Sidebar */}
-        <aside className="metrics-sidebar">
-          <div style={{ padding: '20px 20px 16px', borderBottom: '1px solid var(--border-subtle)' }}>
-            <Logo size="md" />
-          </div>
-          <nav style={{ flex: 1, padding: '12px 10px', overflowY: 'auto' }}>
-            <div
-              className="nav-item"
-              style={{ display: 'flex', alignItems: 'center', gap: 9, padding: '7px 10px',
-                borderRadius: 'var(--radius-sm)', fontSize: 13, color: 'var(--text-secondary)',
-                cursor: 'pointer', marginBottom: 2,
-                transition: 'all var(--transition-fast)',
-              }}
-              onClick={() => navigate('/hint')}
-              onMouseEnter={e => { e.currentTarget.style.background = 'var(--bg-elevated)'; e.currentTarget.style.color = 'var(--text-primary)'; }}
-              onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--text-secondary)'; }}
-            >
-              <span style={{ width: 18, textAlign: 'center' }}>◈</span> Ask a question
-            </div>
-            <div style={{
-              display: 'flex', alignItems: 'center', gap: 9, padding: '7px 10px',
-              borderRadius: 'var(--radius-sm)', fontSize: 13,
-              color: 'var(--accent)', background: 'var(--accent-muted)',
-              border: '1px solid rgba(232,197,71,0.15)', marginBottom: 2,
-            }}>
-              <span style={{ width: 18, textAlign: 'center' }}>◻</span> My stats
-            </div>
-            <div
-              className="nav-item"
-              style={{ display: 'flex', alignItems: 'center', gap: 9, padding: '7px 10px',
-                borderRadius: 'var(--radius-sm)', fontSize: 13, color: 'var(--text-secondary)',
-                cursor: 'pointer', marginBottom: 2,
-                transition: 'all var(--transition-fast)',
-              }}
-              onClick={() => navigate('/profile')}
-              onMouseEnter={e => { e.currentTarget.style.background = 'var(--bg-elevated)'; e.currentTarget.style.color = 'var(--text-primary)'; }}
-              onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--text-secondary)'; }}
-            >
-              <span style={{ width: 18, textAlign: 'center' }}>○</span> Profile
-            </div>
-          </nav>
-          <div style={{ padding: '12px 10px', borderTop: '1px solid var(--border-subtle)' }}>
-            <div style={{
-              display: 'flex', alignItems: 'center', gap: 9,
-              padding: '8px 10px', borderRadius: 'var(--radius-md)',
-              background: 'var(--bg-elevated)', marginBottom: 8,
-            }}>
-              <div style={{
-                width: 26, height: 26, borderRadius: '50%',
-                background: 'var(--accent-dim)', border: '1px solid rgba(232,197,71,0.3)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--accent)',
-              }}>{user?.avatar ? <img src={user.avatar} alt="" style={{ width:'100%',height:'100%',borderRadius:'50%',objectFit:'cover',display:'block' }} /> : user?.username?.[0]?.toUpperCase()}</div>
-              <span style={{ fontSize: 13, color: 'var(--text-primary)', fontWeight: 500,
-                flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-              }}>{user?.username}</span>
-            </div>
-            <button className="s-btn-danger" style={{ width: '100%', justifyContent: 'center' }}
-              onClick={() => { setUser(null); navigate('/'); }}>Sign out</button>
-          </div>
-        </aside>
+        <Sidebar user={user} setUser={setUser} history={history} />
 
         {/* Main */}
         <div className="metrics-main">

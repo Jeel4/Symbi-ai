@@ -125,11 +125,13 @@ def create_app() -> Flask:
     from routes.hint_routes    import hint_bp
     from routes.metrics_routes import metrics_bp
     from routes.profile_routes import profile_bp
+    from routes.session_routes import session_bp
 
     app.register_blueprint(auth_bp)       # /register, /login
     app.register_blueprint(hint_bp)       # /api/get_hint, /api/rate_hint
     app.register_blueprint(metrics_bp)    # /api/metrics
     app.register_blueprint(profile_bp)    # /api/profile
+    app.register_blueprint(session_bp)    # /api/sessions
 
     # ── Health endpoint ───────────────────────────────────────────────────────
     # GET /health — used by cron job to keep Render awake

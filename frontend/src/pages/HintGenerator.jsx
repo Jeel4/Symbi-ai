@@ -10,6 +10,7 @@ import { useNavigate } from 'react-router-dom';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import Logo from '../components/Logo';
+import Sidebar from '../components/Sidebar';
 import '../design-system.css';
 
 const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000';
@@ -124,12 +125,12 @@ function AnswerCard({ text, hintId, rating, onRate }) {
 // from props and updates it via setter functions from props.
 // The state lives in App.jsx which never unmounts, so it survives navigation.
 // =============================================================================
-export default function HintGenerator({ user, setUser, conversation, setConversation }) {
+export default function HintGenerator({ user, setUser, conversation, setConversation, history }) {
 
   // Destructure the conversation state from props
   const {
     question, code, hints, showDirectOption,
-    directAnswer, directHintId, directRating, sessionIdRef,
+    directAnswer, directHintId, directRating, sessionIdRef, restoringRef,
   } = conversation;
 
   // Destructure the setters from props
@@ -164,6 +165,13 @@ export default function HintGenerator({ user, setUser, conversation, setConversa
   // the question value in App.jsx didn't change, so this effect doesn't fire.
   const prevQuestionRef = useRef(question);
   useEffect(() => {
+    // A past session was just reopened from the history list: App.jsx has
+    // already filled in its question, hints and session id, so keep them.
+    if (restoringRef.current !== null && restoringRef.current === question) {
+      restoringRef.current = null;
+      prevQuestionRef.current = question;
+      return;
+    }
     // Only reset if question actually changed (not on first mount with existing question)
     if (prevQuestionRef.current !== question && prevQuestionRef.current !== '') {
       setHints([]);
@@ -214,6 +222,7 @@ export default function HintGenerator({ user, setUser, conversation, setConversa
       if (res.status === 429) { const d = await res.json(); setError(d.error || 'Rate limited.'); return; }
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to get hint');
+      history?.refresh?.();   // the session list in the sidebar has changed
       if (wantDirectAnswer) {
         setDirectAnswer(data.hint);
         setDirectHintId(data.hint_id);
@@ -301,31 +310,8 @@ export default function HintGenerator({ user, setUser, conversation, setConversa
 
       <div className="app-shell">
 
-        {/* SIDEBAR */}
-        <aside className="sidebar">
-          <div className="sidebar-top"><Logo size="md" /></div>
-          <nav className="sidebar-nav">
-            <div className="nav-item active">
-              <span className="nav-icon">◈</span> Ask a question
-            </div>
-            <div className="nav-item" onClick={() => navigate('/metrics')}>
-              <span className="nav-icon">◻</span> My stats
-            </div>
-            <div className="nav-item" onClick={() => navigate('/profile')}>
-              <span className="nav-icon">○</span> Profile
-            </div>
-          </nav>
-          <div className="sidebar-bottom">
-            <div className="user-row">
-              <div className="user-avatar">{user?.avatar ? <img src={user.avatar} alt="" style={{ width:'100%',height:'100%',borderRadius:'50%',objectFit:'cover',display:'block' }} /> : user?.username?.[0]?.toUpperCase()}</div>
-              <span className="user-name">{user?.username}</span>
-            </div>
-            <button className="s-btn-danger" style={{ width: '100%', justifyContent: 'center' }}
-              onClick={() => { setUser(null); navigate('/'); }}>
-              Sign out
-            </button>
-          </div>
-        </aside>
+        {/* Sidebar */}
+        <Sidebar user={user} setUser={setUser} history={history} />
 
         {/* MAIN */}
         <div className="main-area">

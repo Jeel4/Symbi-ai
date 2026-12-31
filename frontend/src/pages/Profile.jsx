@@ -6,7 +6,7 @@
 // Same sidebar layout as HintGenerator and MetricsDashboard
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import Logo from '../components/Logo';
+import Sidebar from '../components/Sidebar';
 import '../design-system.css';
 
 const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000';
@@ -36,7 +36,7 @@ function Spinner() {
   return <span style={{ display:'inline-block',width:14,height:14,border:'2px solid rgba(255,255,255,0.2)',borderTopColor:'var(--accent)',borderRadius:'50%',animation:'spin 0.7s linear infinite' }} />;
 }
 
-export default function Profile({ user, setUser }) {
+export default function Profile({ user, setUser, history }) {
   const [profile,      setProfile]      = useState(null);
   const [loading,      setLoading]      = useState(true);
   const [editingBio,   setEditingBio]   = useState(false);
@@ -223,43 +223,7 @@ export default function Profile({ user, setUser }) {
 
       <div className="profile-shell">
         {/* Sidebar */}
-        <aside className="profile-sidebar">
-          <div style={{ padding:'20px 20px 16px',borderBottom:'1px solid var(--border-subtle)' }}>
-            <Logo size="md" />
-          </div>
-          <nav style={{ flex:1,padding:'12px 10px' }}>
-            {[
-              { label:'Ask a question', icon:'◈', path:'/hint' },
-              { label:'My stats',       icon:'◻', path:'/metrics' },
-              { label:'Profile',        icon:'○', path:'/profile', active:true },
-            ].map(item => (
-              <div key={item.path}
-                onClick={() => navigate(item.path)}
-                style={{
-                  display:'flex',alignItems:'center',gap:9,padding:'7px 10px',
-                  borderRadius:'var(--radius-sm)',fontSize:13,marginBottom:2,
-                  cursor:'pointer',transition:'all var(--transition-fast)',
-                  color: item.active ? 'var(--accent)' : 'var(--text-secondary)',
-                  background: item.active ? 'var(--accent-muted)' : 'transparent',
-                  border: item.active ? '1px solid rgba(232,197,71,0.15)' : '1px solid transparent',
-                }}
-              >
-                <span style={{ width:18,textAlign:'center' }}>{item.icon}</span>
-                {item.label}
-              </div>
-            ))}
-          </nav>
-          <div style={{ padding:'12px 10px',borderTop:'1px solid var(--border-subtle)' }}>
-            <div style={{ display:'flex',alignItems:'center',gap:9,padding:'8px 10px',borderRadius:'var(--radius-md)',background:'var(--bg-elevated)',marginBottom:8 }}>
-              <div style={{ width:26,height:26,borderRadius:'50%',background:'var(--accent-dim)',border:'1px solid rgba(232,197,71,0.3)',display:'flex',alignItems:'center',justifyContent:'center',fontFamily:'var(--font-mono)',fontSize:11,color:'var(--accent)' }}>
-                {user?.avatar ? <img src={user.avatar} alt="" style={{ width:'100%',height:'100%',borderRadius:'50%',objectFit:'cover',display:'block' }} /> : user?.username?.[0]?.toUpperCase()}
-              </div>
-              <span style={{ fontSize:13,color:'var(--text-primary)',fontWeight:500,flex:1,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap' }}>{user?.username}</span>
-            </div>
-            <button className="s-btn-danger" style={{ width:'100%',justifyContent:'center' }}
-              onClick={() => { setUser(null); navigate('/'); }}>Sign out</button>
-          </div>
-        </aside>
+        <Sidebar user={user} setUser={setUser} history={history} />
 
         {/* Main */}
         <div className="profile-main">
