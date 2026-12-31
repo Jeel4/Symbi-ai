@@ -58,10 +58,33 @@ def verify_token(token: str) -> dict | None:
         return None
 
 
+def token_is_current(user, payload: dict) -> bool:
+    """
+    A genuine, unexpired token can still be out of date. It is refused if it
+    was issued before the account's "valid from" moment, which is:
+      - when the account was created, so a token from a deleted account does
+        not work on a new account that reuses the username;
+      - when the password was last changed, so changing it signs out every
+        other device.
+    Token times are whole seconds, so the comparison is made in whole seconds.
+    """
+    valid_from = user.auth_valid_from if user.auth_valid_from is not None else user.created_at
+    issued_at  = payload.get('iat')
+    if issued_at is None:
+        return False
+    return int(issued_at) >= int(valid_from or 0)
+
+
 def require_auth(f):
-    """Decorator: verifies Bearer JWT on every protected route."""
+    """
+    Decorator: verifies the Bearer JWT on every protected route, and that the
+    account it names still exists and has not invalidated the token since.
+    Sets request.current_user (the username) and request.user (the User row).
+    """
     @wraps(f)
     def decorated(*args, **kwargs):
+        from models import User   # imported here to avoid a circular import
+
         auth_header = request.headers.get('Authorization', '')
         parts = auth_header.split(' ', 1)
         if len(parts) != 2 or parts[0].lower() != 'bearer':
@@ -69,6 +92,15 @@ def require_auth(f):
         payload = verify_token(parts[1])
         if payload is None:
             return jsonify({'error': 'Token expired or invalid. Please log in again.'}), 401
-        request.current_user = payload['username']
+
+        user = User.query.filter_by(username=payload.get('username')).first()
+        if user is None or not token_is_current(user, payload):
+            # The account was deleted, or the token predates the account or
+            # its last password change. Same answer as an expired token.
+            logger.warning("Out-of-date JWT rejected")
+            return jsonify({'error': 'Token expired or invalid. Please log in again.'}), 401
+
+        request.current_user = user.username
+        request.user         = user
         return f(*args, **kwargs)
     return decorated

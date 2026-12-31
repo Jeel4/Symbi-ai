@@ -52,6 +52,7 @@ def _add_missing_columns(db) -> None:
     wanted = [
         # (table, column, SQL type)
         ('users', 'avatar_url', 'TEXT'),
+        ('users', 'auth_valid_from', 'FLOAT'),
         ('hints', 'tokens_in',  'INTEGER'),
         ('hints', 'tokens_out', 'INTEGER'),
         ('users', 'extra_sessions', 'INTEGER DEFAULT 0'),

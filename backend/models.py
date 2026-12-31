@@ -11,6 +11,12 @@ class User(db.Model):
     created_at = db.Column(db.Float, nullable=False,
                            default=lambda: datetime.now(timezone.utc).timestamp())
     bio        = db.Column(db.String(300), nullable=True)
+    # Login tokens issued before this moment are refused. Set when the account
+    # is created and moved forward when the password changes, which signs out
+    # every other device. Empty on accounts created before this column existed;
+    # created_at is used for those. See auth.require_auth.
+    auth_valid_from = db.Column(db.Float, nullable=True,
+                                default=lambda: datetime.now(timezone.utc).timestamp())
     # Profile picture, stored as a small "data:image/...;base64," string.
     # The frontend shrinks pictures to 128x128 before sending, so this stays
     # around 10 KB and needs no separate file storage.
