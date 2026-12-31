@@ -91,6 +91,8 @@ const SHARED_CSS = `
 //                         saved, which reloads the list.
 export default function Sidebar({ user, setUser, history }) {
   const [sessions, setSessions] = useState([]);
+  // For admins: how many requests for more sessions are waiting. 0 for everyone else.
+  const [pending, setPending] = useState(0);
   const [collapsed, setCollapsed] = useState(() => {
     try { return localStorage.getItem(STORAGE_KEY_SIDEBAR) === 'closed'; } catch { return false; }
   });
@@ -106,6 +108,16 @@ export default function Sidebar({ user, setUser, history }) {
     fetch(`${API_URL}/api/sessions`, { headers: { 'Authorization': `Bearer ${user.token}` } })
       .then(r => (r.ok ? r.json() : null))
       .then(data => { if (!cancelled && data?.sessions) setSessions(data.sessions); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [user?.token, version]);
+
+  useEffect(() => {
+    if (!user?.token) return;
+    let cancelled = false;
+    fetch(`${API_URL}/api/usage/badge`, { headers: { 'Authorization': `Bearer ${user.token}` } })
+      .then(r => (r.ok ? r.json() : null))
+      .then(data => { if (!cancelled && data) setPending(data.pending_requests || 0); })
       .catch(() => {});
     return () => { cancelled = true; };
   }, [user?.token, version]);
@@ -167,6 +179,18 @@ export default function Sidebar({ user, setUser, history }) {
             >
               <span style={{ width: 18, textAlign: 'center', fontSize: 14 }}>{item.icon}</span>
               {item.label}
+              {item.path === '/usage' && pending > 0 && (
+                <span title={`${pending} request${pending !== 1 ? 's' : ''} waiting`}
+                  aria-label={`${pending} request${pending !== 1 ? 's' : ''} waiting`}
+                  style={{
+                    marginLeft: 'auto', minWidth: 18, height: 18, padding: '0 5px',
+                    borderRadius: 99, background: 'var(--accent)', color: '#0a0a0b',
+                    fontSize: 11, fontWeight: 600, fontFamily: 'var(--font-mono)',
+                    display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                  }}>
+                  {pending > 99 ? '99+' : pending}
+                </span>
+              )}
             </div>
           );
         })}
@@ -263,6 +287,18 @@ export default function Sidebar({ user, setUser, history }) {
         }}>
           <ToggleButton open={mobileOpen} onClick={() => setMobileOpen(o => !o)} label={mobileOpen ? 'Close menu' : 'Open menu'} />
           <Logo size="sm" />
+          {pending > 0 && (
+            <span title={`${pending} request${pending !== 1 ? 's' : ''} waiting`}
+              aria-label={`${pending} request${pending !== 1 ? 's' : ''} waiting`}
+              style={{
+                marginLeft: 'auto', minWidth: 18, height: 18, padding: '0 5px',
+                borderRadius: 99, background: 'var(--accent)', color: '#0a0a0b',
+                fontSize: 11, fontWeight: 600, fontFamily: 'var(--font-mono)',
+                display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+              }}>
+              {pending > 99 ? '99+' : pending}
+            </span>
+          )}
         </header>
 
         {/* Dimmed background: tap to close */}
@@ -303,6 +339,20 @@ export default function Sidebar({ user, setUser, history }) {
       }}>
         <style>{SHARED_CSS}</style>
         <ToggleButton open={false} onClick={toggleCollapsed} label="Open sidebar" />
+        {pending > 0 && (
+          <span title={`${pending} request${pending !== 1 ? 's' : ''} waiting`} role="link" tabIndex={0}
+            aria-label={`${pending} request${pending !== 1 ? 's' : ''} waiting. Open Usage`}
+            onClick={() => navigate('/usage')}
+            onKeyDown={e => { if (e.key === 'Enter') navigate('/usage'); }}
+            style={{
+              marginTop: 12, minWidth: 20, height: 20, padding: '0 5px', cursor: 'pointer',
+              borderRadius: 99, background: 'var(--accent)', color: '#0a0a0b',
+              fontSize: 11, fontWeight: 600, fontFamily: 'var(--font-mono)',
+              display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+            }}>
+            {pending > 99 ? '99+' : pending}
+          </span>
+        )}
         <div style={{ marginTop: 'auto', cursor: 'pointer' }} title={`${user?.username || ''} — Profile`}
           role="link" tabIndex={0} aria-label="Profile"
           onClick={() => navigate('/profile')}

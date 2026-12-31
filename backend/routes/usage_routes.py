@@ -67,6 +67,21 @@ def get_usage():
     })
 
 
+@usage_bp.route('/usage/badge', methods=['GET'])
+@require_auth
+def usage_badge():
+    """
+    The number shown next to the Usage link in the sidebar. For admins it is
+    how many requests are waiting; for everyone else it is always 0. Kept
+    separate from /api/usage because the sidebar asks for it on every page.
+    """
+    user = User.query.filter_by(username=request.current_user).first()
+    if not usage.is_admin(user):
+        return jsonify({'is_admin': False, 'pending_requests': 0})
+    pending = AccessRequest.query.filter_by(status='open').count()
+    return jsonify({'is_admin': True, 'pending_requests': pending})
+
+
 @usage_bp.route('/usage/request', methods=['POST'])
 @require_auth
 def request_more():
