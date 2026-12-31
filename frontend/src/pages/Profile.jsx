@@ -144,7 +144,10 @@ export default function Profile({ user, setUser, history }) {
       });
       const data = await res.json();
       if (res.ok) {
-        setMsg({ text: 'Password changed successfully!', type: 'success' });
+        // Changing the password signs out every other device. The server
+        // sends this one a fresh token so it stays signed in.
+        if (data.token) setUser({ ...user, token: data.token });
+        setMsg({ text: 'Password changed. Other devices have been signed out.', type: 'success' });
         setCurrentPw(''); setNewPw(''); setConfirmPw('');
         setPwSection(false);
       } else {

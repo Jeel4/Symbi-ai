@@ -5,7 +5,8 @@ import re
 import logging
 from flask import Blueprint, request, jsonify
 from models import db, User, Hint, Session
-from auth import require_auth, hash_password, verify_password
+import time
+from auth import require_auth, hash_password, verify_password, create_token
 from rate_limiter import check_rate_limit, get_client_ip, LOGIN_LIMIT, LOGIN_WINDOW
 
 logger = logging.getLogger(__name__)
@@ -127,6 +128,13 @@ def change_password():
         return jsonify({'error': 'New password must be at least 8 characters'}), 400
 
     user.password = hash_password(new_pass)
+    # Refuse every token issued before now, which signs out other devices.
+    user.auth_valid_from = time.time()
     db.session.commit()
     logger.info(f"Password changed for {username}")
-    return jsonify({'success': True, 'message': 'Password updated successfully'})
+    # This device gets a fresh token, so it stays signed in.
+    return jsonify({
+        'success': True,
+        'message': 'Password updated successfully',
+        'token':   create_token(username),
+    })
