@@ -112,7 +112,7 @@ export default function Usage({ user, setUser, history }) {
         body: JSON.stringify({ username: username.trim(), sessions: n, ...(requestId ? { request_id: requestId } : {}) }),
       });
       if (!r) return;
-      if (r.ok) { setGrantUser(''); setMsg({ text: `Granted ${n} session${n !== 1 ? 's' : ''} to ${r.data.username}.`, type: 'success' }); await load(); }
+      if (r.ok) { setGrantUser(''); setMsg({ text: `Granted ${n} session${n !== 1 ? 's' : ''} to ${r.data.username}.`, type: 'success' }); history?.refresh?.(); await load(); }
       else setMsg({ text: r.data.error || 'Could not grant sessions.', type: 'error' });
     } finally { setBusy(false); }
   };
@@ -122,7 +122,7 @@ export default function Usage({ user, setUser, history }) {
     try {
       const r = await api(`/api/admin/requests/${requestId}/dismiss`, { method: 'POST' });
       if (!r) return;
-      if (r.ok) { setMsg({ text: 'Request dismissed.', type: 'success' }); await load(); }
+      if (r.ok) { setMsg({ text: 'Request dismissed.', type: 'success' }); history?.refresh?.(); await load(); }
       else setMsg({ text: r.data.error || 'Could not dismiss the request.', type: 'error' });
     } finally { setBusy(false); }
   };
